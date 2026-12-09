@@ -57,3 +57,6 @@
 .token-pair-icons{display:flex;align-items:center;min-width:55px;padding-left:2px}
 .token-pair-icons .token-avatar+.token-avatar{margin-left:-8px;border:2px solid #111a26}
 @media(max-width:760px){.asset-cell{gap:8px}.token-pair-icons{min-width:50px}}
+
+.balance-usd-note{margin-top:4px;color:#8b9bad;font-size:8px;line-height:1.4;white-space:nowrap}
+.holding-value{font-weight:800;color:#e8f3e8;white-space:nowrap}
