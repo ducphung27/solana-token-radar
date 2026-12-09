@@ -46,3 +46,14 @@
 .risk-badge.unknown{color:#b7c2d2;background:#222c3a;border:1px solid #3a4a60}
 @media(max-width:900px){.wallet-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.wallet-portfolio{padding:20px}}
 @media(max-width:760px){.wallet-portfolio{padding:16px}.wallet-portfolio-heading{align-items:flex-start;flex-direction:column}.wallet-portfolio-heading h2{font-size:19px}.wallet-metrics{gap:8px}.wallet-metric-card{padding:13px}.wallet-metric-card strong{font-size:20px}.wallet-controls{align-items:flex-start;flex-direction:column;gap:10px}.wallet-controls>input{width:100%}.wallet-controls .result-count{margin-left:0}.wallet-pagination{align-items:flex-start;flex-direction:column}}
+
+
+/* Token icons in wallet holdings and pool / DEX tables */
+.asset-cell{display:flex;align-items:center;gap:10px;min-width:0}
+.token-avatar{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;overflow:hidden;border:1px solid #344457;border-radius:50%;background:linear-gradient(145deg,#1d2c3b,#101925);color:#cfe8dc;box-shadow:0 2px 8px #0005}
+.token-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.token-avatar-fallback{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font:700 9px 'DM Mono';letter-spacing:-.4px;color:#b7f36b}
+.pool-asset-cell{gap:11px}
+.token-pair-icons{display:flex;align-items:center;min-width:55px;padding-left:2px}
+.token-pair-icons .token-avatar+.token-avatar{margin-left:-8px;border:2px solid #111a26}
+@media(max-width:760px){.asset-cell{gap:8px}.token-pair-icons{min-width:50px}}
