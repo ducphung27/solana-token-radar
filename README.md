@@ -32,7 +32,19 @@ The application requests Solana network pool data from the CoinGecko Onchain API
 
 ## How Solana is used
 
-The app integrates Solana wallet-adapter to let visitors connect Phantom or Solflare wallets. The connected wallet is used to associate a browser-local watchlist with that wallet address. The current starter does not write data to the Solana blockchain; do not describe the watchlist as an on-chain transaction.
+The app integrates Solana wallet-adapter so visitors can connect Phantom or Solflare. The connected public wallet address is used for a read-only CoinGecko Onchain Wallet API lookup on the Solana network. The portfolio view displays token balances, token names and symbols, estimated USD values, price movement, and token liquidity where available.
+
+The user does not need to sign a message or approve a transaction to view holdings. The app never requests seed phrases or private keys. The watchlist remains browser-local and is associated with the connected wallet address; the current app does not write data or transactions to the Solana blockchain.
+
+## Wallet portfolio risk signals
+
+Risk labels are informational heuristics based on CoinGecko's per-token total liquidity and 24-hour price change:
+- High signal: liquidity below $2,500, or liquidity below $10,000 combined with a 24-hour price move of at least 50%.
+- Caution: liquidity below $10,000, or a 24-hour price move of at least 50%.
+- Unknown: one or more required market metrics are unavailable.
+- No flag: available metrics do not cross the thresholds above.
+
+These labels are not a smart-contract audit, honeypot check, or guarantee that a token is safe or unsafe. The API response is paginated at 100 holdings per page.
 
 ## Market filters and risk signals
 
