@@ -17,7 +17,31 @@ type Pool = {
 };
 
 type ApiPayload = { data?: Pool[]; error?: string; detail?: string };
-type RiskLevel = "HIGH" | "MEDIUM" | "LOW";
+type WalletHolding = {
+  network?: string;
+  address: string;
+  token_type?: string;
+  name?: string | null;
+  symbol?: string | null;
+  decimals?: number | null;
+  balance_raw?: string | null;
+  balance?: string | null;
+  price_usd?: string | null;
+  value_usd?: string | null;
+  h24_price_change_percentage?: string | null;
+  total_reserve_in_usd?: string | null;
+};
+type WalletBalancesPayload = {
+  data?: {
+    wallet_address?: string;
+    total_value_usd?: string | null;
+    total_holdings?: number;
+    balances?: WalletHolding[];
+  };
+  error?: string;
+  detail?: string;
+};
+type RiskLevel = "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN";
 type RiskAssessment = { level: RiskLevel; reasons: string[] };
 
 const money = (value?: string | number | null) => {
@@ -35,10 +59,59 @@ const price = (value?: string) => {
   return n < 0.01 ? `$${n.toPrecision(4)}` : `$${n.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
 };
 
-const numeric = (value?: string) => {
-  if (value === undefined || value === null || value.trim() === "") return null;
+const numeric = (value?: string | number | null) => {
+  if (value === undefined || value === null || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
+};
+
+const holdingBalance = (holding: WalletHolding) => {
+  if (holding.balance !== null && holding.balance !== undefined) {
+    const amount = Number(holding.balance);
+    if (Number.isFinite(amount)) {
+      return amount.toLocaleString("en-US", { maximumFractionDigits: 8 });
+    }
+  }
+  const raw = Number(holding.balance_raw);
+  const decimals = holding.decimals ?? 0;
+  if (!Number.isFinite(raw)) return "—";
+  return (raw / Math.pow(10, decimals)).toLocaleString("en-US", { maximumFractionDigits: 8 });
+};
+
+const holdingMoney = (value?: string | null) => {
+  const amount = numeric(value);
+  if (amount === null) return "—";
+  if (amount > 0 && amount < 0.01) return `${amount.toPrecision(4)}`;
+  return money(amount);
+};
+
+const assessHoldingRisk = (holding: WalletHolding): RiskAssessment => {
+  const liquidity = numeric(holding.total_reserve_in_usd);
+  const change = numeric(holding.h24_price_change_percentage);
+  const reasons: string[] = [];
+
+  if (liquidity !== null && liquidity < 2_500) {
+    reasons.push("Thanh khoản toàn pool dưới $2.5K");
+    return { level: "HIGH", reasons };
+  }
+  if (liquidity !== null && liquidity < 10_000 && change !== null && Math.abs(change) >= 50) {
+    reasons.push("Thanh khoản dưới $10K và biến động 24h từ 50%");
+    return { level: "HIGH", reasons };
+  }
+  if (liquidity !== null && liquidity < 10_000) {
+    reasons.push("Thanh khoản dưới $10K");
+  }
+  if (change !== null && Math.abs(change) >= 50) {
+    reasons.push("Biến động giá 24h từ 50% trở lên");
+  }
+  if (reasons.length > 0) return { level: "MEDIUM", reasons };
+  if (liquidity === null || change === null || numeric(holding.price_usd) === null) {
+    return {
+      level: "UNKNOWN",
+      reasons: ["CoinGecko chưa có đủ dữ liệu giá, thanh khoản hoặc biến động"],
+    };
+  }
+  return { level: "LOW", reasons: ["Không phát hiện tín hiệu theo các ngưỡng hiện tại"] };
 };
 
 const assessRisk = (pool: Pool): RiskAssessment => {
@@ -88,6 +161,14 @@ export default function Home() {
   const [maxChange, setMaxChange] = useState("0");
   const [sortBy, setSortBy] = useState("volume");
   const [riskOnly, setRiskOnly] = useState(false);
+  const [walletHoldings, setWalletHoldings] = useState<WalletHolding[]>([]);
+  const [walletTotalValueUsd, setWalletTotalValueUsd] = useState<string | null>(null);
+  const [walletTotalHoldings, setWalletTotalHoldings] = useState(0);
+  const [walletHoldingsPage, setWalletHoldingsPage] = useState(1);
+  const [walletHoldingsLoading, setWalletHoldingsLoading] = useState(false);
+  const [walletHoldingsError, setWalletHoldingsError] = useState("");
+  const [walletSearch, setWalletSearch] = useState("");
+  const [walletRiskOnly, setWalletRiskOnly] = useState(false);
   const walletId = publicKey?.toBase58() ?? "";
 
   useEffect(() => {
@@ -119,6 +200,69 @@ export default function Home() {
   }, []);
 
   useEffect(() => { void loadPools(); }, [loadPools]);
+
+  const loadWalletHoldings = useCallback(async () => {
+    if (!walletId) {
+      setWalletHoldings([]);
+      setWalletTotalValueUsd(null);
+      setWalletTotalHoldings(0);
+      setWalletHoldingsError("");
+      return;
+    }
+
+    setWalletHoldingsLoading(true);
+    setWalletHoldingsError("");
+    try {
+      const params = new URLSearchParams({
+        address: walletId,
+        page: String(walletHoldingsPage),
+      });
+      const response = await fetch(`/api/wallet-holdings?${params.toString()}`, { cache: "no-store" });
+      const payload: WalletBalancesPayload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Không thể tải dữ liệu ví.");
+      if (!payload.data || !Array.isArray(payload.data.balances)) {
+        throw new Error("CoinGecko trả về dữ liệu danh mục không đúng định dạng.");
+      }
+      setWalletHoldings(payload.data.balances);
+      setWalletTotalValueUsd(payload.data.total_value_usd ?? null);
+      setWalletTotalHoldings(payload.data.total_holdings ?? payload.data.balances.length);
+    } catch (err) {
+      setWalletHoldings([]);
+      setWalletTotalValueUsd(null);
+      setWalletTotalHoldings(0);
+      setWalletHoldingsError(err instanceof Error ? err.message : "Đã xảy ra lỗi khi tải dữ liệu ví.");
+    } finally {
+      setWalletHoldingsLoading(false);
+    }
+  }, [walletId, walletHoldingsPage]);
+
+  useEffect(() => {
+    void loadWalletHoldings();
+  }, [loadWalletHoldings]);
+
+  const walletRiskSummary = useMemo(() => {
+    const assessments = walletHoldings.map((holding) => assessHoldingRisk(holding));
+    return {
+      high: assessments.filter((item) => item.level === "HIGH").length,
+      medium: assessments.filter((item) => item.level === "MEDIUM").length,
+      unknown: assessments.filter((item) => item.level === "UNKNOWN").length,
+    };
+  }, [walletHoldings]);
+
+  const filteredWalletHoldings = useMemo(() => {
+    const q = walletSearch.trim().toLowerCase();
+    return walletHoldings
+      .filter((holding) => {
+        const name = (holding.name ?? "").toLowerCase();
+        const symbol = (holding.symbol ?? "").toLowerCase();
+        const address = holding.address.toLowerCase();
+        const risk = assessHoldingRisk(holding);
+        if (q && !name.includes(q) && !symbol.includes(q) && !address.includes(q)) return false;
+        if (walletRiskOnly && (risk.level === "LOW" || risk.level === "UNKNOWN")) return false;
+        return true;
+      })
+      .sort((a, b) => (numeric(b.value_usd) ?? -1) - (numeric(a.value_usd) ?? -1));
+  }, [walletHoldings, walletSearch, walletRiskOnly]);
 
   const riskSummary = useMemo(() => {
     const assessments = pools.map((pool) => assessRisk(pool));
@@ -223,6 +367,174 @@ export default function Home() {
           <div className="risk-count high"><strong>{loading ? "…" : riskSummary.high}</strong><span>HIGH SIGNAL</span></div>
           <div className="risk-count medium"><strong>{loading ? "…" : riskSummary.medium}</strong><span>CAUTION</span></div>
           <div className="risk-count total"><strong>{loading ? "…" : riskSummary.high + riskSummary.medium}</strong><span>FLAGGED</span></div>
+        </div>
+      </section>
+
+      <section className="wallet-portfolio">
+        <div className="wallet-portfolio-heading">
+          <div>
+            <div className="eyebrow">ONCHAIN WALLET INTELLIGENCE</div>
+            <h2>My Solana portfolio</h2>
+            <p>
+              {connected
+                ? `Read-only balance view for ${walletId.slice(0, 5)}…${walletId.slice(-5)}`
+                : "Connect Phantom or Solflare to inspect your on-chain holdings."}
+            </p>
+          </div>
+          {connected && (
+            <button className="refresh" onClick={() => void loadWalletHoldings()} disabled={walletHoldingsLoading}>
+              {walletHoldingsLoading ? "Loading…" : "↻ Refresh wallet"}
+            </button>
+          )}
+        </div>
+
+        {!connected && (
+          <div className="wallet-connect-hint">
+            Connect your Solana wallet above to view token balances, USD values, liquidity and portfolio risk signals.
+          </div>
+        )}
+
+        {connected && (
+          <>
+            <div className="wallet-metrics">
+              <article className="wallet-metric-card">
+                <span>PORTFOLIO VALUE</span>
+                <strong>{walletHoldingsLoading ? "…" : holdingMoney(walletTotalValueUsd)}</strong>
+                <small>Estimated USD value on Solana</small>
+              </article>
+              <article className="wallet-metric-card">
+                <span>TOKEN HOLDINGS</span>
+                <strong>{walletHoldingsLoading ? "…" : walletTotalHoldings}</strong>
+                <small>CoinGecko-reported assets</small>
+              </article>
+              <article className="wallet-metric-card">
+                <span>HIGH RISK SIGNALS</span>
+                <strong className="high-number">{walletHoldingsLoading ? "…" : walletRiskSummary.high}</strong>
+                <small>Within the current page</small>
+              </article>
+              <article className="wallet-metric-card">
+                <span>CAUTION / UNKNOWN</span>
+                <strong className="caution-number">{walletHoldingsLoading ? "…" : walletRiskSummary.medium + walletRiskSummary.unknown}</strong>
+                <small>Need closer review or more data</small>
+              </article>
+            </div>
+
+            {walletHoldingsError && (
+              <div className="error-box wallet-error">
+                <b>Wallet data unavailable</b>
+                <span>{walletHoldingsError}</span>
+                <small>Make sure the CoinGecko Analyst API key is active and try refreshing.</small>
+              </div>
+            )}
+
+            {walletHoldingsLoading && !walletHoldingsError && (
+              <div className="empty">Reading Solana wallet balances through CoinGecko…</div>
+            )}
+
+            {!walletHoldingsLoading && !walletHoldingsError && (
+              <>
+                <div className="wallet-controls">
+                  <input
+                    value={walletSearch}
+                    onChange={(event) => setWalletSearch(event.target.value)}
+                    placeholder="Search token, symbol or mint address…"
+                  />
+                  <label className="risk-toggle">
+                    <input
+                      type="checkbox"
+                      checked={walletRiskOnly}
+                      onChange={(event) => setWalletRiskOnly(event.target.checked)}
+                    />
+                    <span>Show risk flags only</span>
+                  </label>
+                  <span className="result-count">
+                    Showing {filteredWalletHoldings.length} of {walletTotalHoldings} holdings
+                  </span>
+                </div>
+
+                {filteredWalletHoldings.length === 0 ? (
+                  <div className="empty">
+                    {walletTotalHoldings === 0
+                      ? "No token holdings were returned for this wallet."
+                      : "No holdings match this search or risk filter."}
+                  </div>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="wallet-table">
+                      <thead>
+                        <tr>
+                          <th>ASSET</th>
+                          <th>BALANCE</th>
+                          <th>PRICE</th>
+                          <th>VALUE (USD)</th>
+                          <th>24H CHANGE</th>
+                          <th>LIQUIDITY</th>
+                          <th>RISK SIGNAL</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredWalletHoldings.map((holding, index) => {
+                          const change = numeric(holding.h24_price_change_percentage);
+                          const risk = assessHoldingRisk(holding);
+                          return (
+                            <tr key={`${holding.network ?? "solana"}-${holding.address}-${index}`}>
+                              <td>
+                                <div className="holding-asset-name">
+                                  {holding.name || holding.symbol || "Unlabelled token"}
+                                  {holding.symbol && <span>{holding.symbol}</span>}
+                                </div>
+                                <div className="pool-address">
+                                  {holding.token_type === "native" ? "Native asset" : "SPL token"}
+                                  {" · "}
+                                  {holding.address.slice(0, 6)}…{holding.address.slice(-5)}
+                                </div>
+                              </td>
+                              <td className="holding-balance">{holdingBalance(holding)}</td>
+                              <td>{holdingMoney(holding.price_usd)}</td>
+                              <td className="holding-value">{holdingMoney(holding.value_usd)}</td>
+                              <td className={change !== null && change >= 0 ? "positive" : change !== null ? "negative" : "muted-value"}>
+                                {change === null ? "—" : `${change > 0 ? "+" : ""}${change.toFixed(2)}%`}
+                              </td>
+                              <td>{holdingMoney(holding.total_reserve_in_usd)}</td>
+                              <td>
+                                <div className={`risk-badge ${risk.level.toLowerCase()}`}>
+                                  {risk.level === "HIGH" ? "▲" : risk.level === "MEDIUM" ? "!" : risk.level === "UNKNOWN" ? "?" : "✓"}
+                                  {" "}
+                                  {risk.level === "HIGH" ? "High signal" : risk.level === "MEDIUM" ? "Caution" : risk.level === "UNKNOWN" ? "Unknown" : "No flag"}
+                                </div>
+                                {risk.level !== "LOW" && <div className="risk-reasons">{risk.reasons.join(" · ")}</div>}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {walletTotalHoldings > 100 && (
+                  <div className="wallet-pagination">
+                    <span className="result-count">Page {walletHoldingsPage} · 100 holdings per page</span>
+                    <div>
+                      <button className="reset-filters" onClick={() => setWalletHoldingsPage((page) => Math.max(1, page - 1))} disabled={walletHoldingsPage <= 1}>
+                        Previous
+                      </button>
+                      <button className="reset-filters" onClick={() => setWalletHoldingsPage((page) => page + 1)} disabled={walletHoldingsPage * 100 >= walletTotalHoldings}>
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        <div className="wallet-privacy-note">
+          <strong>Read-only connection.</strong> The app sends only your public wallet address to CoinGecko to retrieve balances. It never requests your seed phrase, private key, wallet signature or transaction approval.
+        </div>
+        <div className="risk-disclaimer">
+          <strong>Portfolio risk signals are informational only.</strong> Flags use token liquidity and 24-hour price movement returned by CoinGecko. They are not a smart-contract audit, honeypot test, or guarantee that a token is safe or unsafe.
         </div>
       </section>
 
