@@ -90,20 +90,20 @@ const holdingMoney = (value?: string | null) => {
   if (amount === null) return "—";
 
   const absolute = Math.abs(amount);
-  if (absolute >= 1_000) return money(amount);
-
-  // Keep small portfolio values readable and always show their USD currency.
-  // Example: 1.97e-7 becomes "$0.000000197", not "1.970e-7".
+  // Portfolio rows always show a complete USD amount, not abbreviated K/M values.
+  // Small values keep enough decimals to avoid scientific notation.
   const maxFractionDigits =
     absolute >= 1
       ? 2
       : Math.min(14, Math.max(2, Math.ceil(-Math.log10(absolute || 1)) + 2));
 
-  return `${amount.toLocaleString("en-US", {
+  const formatted = amount.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: maxFractionDigits,
     useGrouping: true,
-  })}`;
+  });
+
+  return "$" + formatted;
 };
 
 const assessHoldingRisk = (holding: WalletHolding): RiskAssessment => {
