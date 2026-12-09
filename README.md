@@ -34,6 +34,18 @@ The application requests Solana network pool data from the CoinGecko Onchain API
 
 The app integrates Solana wallet-adapter to let visitors connect Phantom or Solflare wallets. The connected wallet is used to associate a browser-local watchlist with that wallet address. The current starter does not write data to the Solana blockchain; do not describe the watchlist as an on-chain transaction.
 
+## Market filters and risk signals
+
+The dashboard includes adjustable minimum liquidity, minimum 24-hour volume, and maximum absolute 24-hour price-change filters. Results can be sorted by 24-hour volume, liquidity, or largest absolute price movement. A risk-only toggle displays pools with heuristic warning flags.
+
+The current warning thresholds are:
+- Liquidity below $10,000: low-liquidity flag.
+- 24-hour volume below $10,000: low-volume flag.
+- Absolute 24-hour price change of 50% or more: sharp-move flag.
+- A higher-severity label is shown for combinations of very low liquidity, low volume, or unusually sharp price moves.
+
+These are informational market-data heuristics only. They are not a token audit, smart-contract audit, honeypot check, or guarantee that an asset is safe or unsafe. Thresholds are starting points and can be changed in the app's filter controls.
+
 ## Notes
 
-This is an MVP starter. Verify API access and response shape with your CoinGecko Analyst key before presenting the app as fully operational. Add screenshots and a demo recording after testing the deployed app.
+The dashboard shows the pool data returned by the CoinGecko Onchain API for the Solana network. It is an exploratory analytics tool, not financial advice. Add screenshots and a demo recording after testing the deployed app.
