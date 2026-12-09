@@ -32,6 +32,16 @@ type PoolDetailPayload = {
   chartError?: string | null;
   error?: string;
 };
+type TokenDetailPayload = {
+  token?: { id?: string; attributes?: Record<string, unknown> } | null;
+  tokenError?: string | null;
+  pools?: Pool[];
+  poolsError?: string | null;
+  chart?: number[][];
+  chartError?: string | null;
+  address?: string;
+  error?: string;
+};
 type WalletHolding = {
   network?: string;
   address: string;
@@ -270,6 +280,11 @@ export default function Home() {
   const [searchError, setSearchError] = useState("");
   const [selectedPool, setSelectedPool] = useState<Pool | null>(null);
   const [poolDetail, setPoolDetail] = useState<PoolDetailPayload | null>(null);
+  const [selectedHolding, setSelectedHolding] = useState<WalletHolding | null>(null);
+  const [tokenDetail, setTokenDetail] = useState<TokenDetailPayload | null>(null);
+  const [tokenDetailLoading, setTokenDetailLoading] = useState(false);
+  const [tokenDetailError, setTokenDetailError] = useState("");
+  const [tokenChartPeriod, setTokenChartPeriod] = useState("24H");
   const [poolDetailLoading, setPoolDetailLoading] = useState(false);
   const [poolDetailError, setPoolDetailError] = useState("");
   const [chartPeriod, setChartPeriod] = useState("24H");
@@ -484,10 +499,28 @@ export default function Home() {
   };
 
   const openPoolDetails = (pool: Pool) => {
+    setSelectedHolding(null);
+    setTokenDetail(null);
     setSelectedPool(pool);
     setPoolDetail(null);
     setPoolDetailError("");
     setChartPeriod("24H");
+  };
+
+  const openHoldingDetails = (holding: WalletHolding) => {
+    setSelectedPool(null);
+    setPoolDetail(null);
+    setSelectedHolding(holding);
+    setTokenDetail(null);
+    setTokenDetailError("");
+    setTokenChartPeriod("24H");
+  };
+
+  const closeHoldingDetails = () => {
+    setSelectedHolding(null);
+    setTokenDetail(null);
+    setTokenDetailError("");
+    setTokenDetailLoading(false);
   };
 
   const closePoolDetails = () => {
@@ -539,6 +572,60 @@ export default function Home() {
     void loadDetail();
     return () => controller.abort();
   }, [selectedPool?.attributes.address, chartPeriod]);
+
+  useEffect(() => {
+    if (!selectedHolding) return;
+
+    const NATIVE_SOL_ADDRESS = "11111111111111111111111111111111";
+    const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+    const tokenAddress =
+      selectedHolding.token_type === "native" || selectedHolding.address === NATIVE_SOL_ADDRESS
+        ? WRAPPED_SOL_MINT
+        : selectedHolding.address;
+
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (tokenChartPeriod === "24H") {
+      params.set("timeframe", "minute");
+      params.set("aggregate", "15");
+      params.set("limit", "96");
+    } else if (tokenChartPeriod === "7D") {
+      params.set("timeframe", "hour");
+      params.set("aggregate", "4");
+      params.set("limit", "42");
+    } else {
+      params.set("timeframe", "day");
+      params.set("aggregate", "1");
+      params.set("limit", "30");
+    }
+
+    const loadTokenDetails = async () => {
+      setTokenDetailLoading(true);
+      setTokenDetailError("");
+      try {
+        const response = await fetch(
+          `/api/tokens/${encodeURIComponent(tokenAddress)}?${params.toString()}`,
+          { cache: "no-store", signal: controller.signal }
+        );
+        const payload: TokenDetailPayload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Không thể tải chi tiết token.");
+        setTokenDetail(payload);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setTokenDetailError(err instanceof Error ? err.message : "Không thể tải chi tiết token.");
+      } finally {
+        if (!controller.signal.aborted) setTokenDetailLoading(false);
+      }
+    };
+
+    void loadTokenDetails();
+    return () => controller.abort();
+  }, [selectedHolding?.address, selectedHolding?.token_type, tokenChartPeriod]);
+
+  const openTokenPool = (pool: Pool) => {
+    closeHoldingDetails();
+    openPoolDetails(pool);
+  };
 
   const toggleWatch = (poolId: string) => {
     if (!walletId) return;
@@ -700,7 +787,20 @@ export default function Home() {
                           const change = numeric(holding.h24_price_change_percentage);
                           const risk = assessHoldingRisk(holding);
                           return (
-                            <tr key={`${holding.network ?? "solana"}-${holding.address}-${index}`}>
+                            <tr
+                              key={`${holding.network ?? "solana"}-${holding.address}-${index}`}
+                              className="holding-row-clickable"
+                              tabIndex={0}
+                              role="button"
+                              aria-label={`View details for ${holding.name ?? holding.symbol ?? "token"}`}
+                              onClick={() => openHoldingDetails(holding)}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.preventDefault();
+                                  openHoldingDetails(holding);
+                                }
+                              }}
+                            >
                               <td>
                                 <div className="asset-cell">
                                   <TokenAvatar
@@ -923,6 +1023,142 @@ export default function Home() {
       </section>
 
       <footer><span>Solana Token Radar</span><span>Market data by CoinGecko · For research and information only, not financial advice.</span></footer>
+      {selectedHolding && (
+        <div className="pool-modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeHoldingDetails();
+        }}>
+          <section className="pool-modal token-detail-modal" role="dialog" aria-modal="true" aria-label="Token details">
+            <div className="pool-modal-header">
+              <div className="pool-modal-title">
+                <TokenAvatar
+                  src={tokenDetail?.token?.attributes?.image_url as string | undefined ?? selectedHolding.image_url}
+                  symbol={String(tokenDetail?.token?.attributes?.symbol ?? selectedHolding.symbol ?? "")}
+                  name={String(tokenDetail?.token?.attributes?.name ?? selectedHolding.name ?? "")}
+                  size={44}
+                />
+                <div>
+                  <div className="eyebrow">SOLANA TOKEN DETAILS</div>
+                  <h2>{String(tokenDetail?.token?.attributes?.name ?? selectedHolding.name ?? selectedHolding.symbol ?? "Unlabelled token")}</h2>
+                  <p>{String(tokenDetail?.token?.attributes?.symbol ?? selectedHolding.symbol ?? "TOKEN")} · {selectedHolding.address.slice(0, 8)}…{selectedHolding.address.slice(-6)}</p>
+                </div>
+              </div>
+              <button className="modal-close" onClick={closeHoldingDetails} aria-label="Close token details">×</button>
+            </div>
+
+            {tokenDetailLoading && !tokenDetail && <div className="empty">Loading token profile, top pools and OHLCV chart…</div>}
+            {tokenDetailError && <div className="error-box"><b>Could not load token details</b><span>{tokenDetailError}</span></div>}
+
+            {tokenDetail && (
+              <>
+                <div className="token-portfolio-position">
+                  <div>
+                    <span>YOUR WALLET BALANCE</span>
+                    <strong>{holdingBalance(selectedHolding)} {selectedHolding.symbol ?? "tokens"}</strong>
+                  </div>
+                  <div>
+                    <span>YOUR POSITION VALUE</span>
+                    <strong>{holdingMoney(selectedHolding.value_usd)}</strong>
+                  </div>
+                  <div>
+                    <span>PORTFOLIO RISK SIGNAL</span>
+                    <strong className={`risk-text ${assessHoldingRisk(selectedHolding).level.toLowerCase()}`}>
+                      {assessHoldingRisk(selectedHolding).level === "HIGH" ? "High signal" : assessHoldingRisk(selectedHolding).level === "MEDIUM" ? "Caution" : assessHoldingRisk(selectedHolding).level === "UNKNOWN" ? "Unknown" : "No flag"}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="pool-detail-metrics">
+                  <article>
+                    <span>PRICE (USD)</span>
+                    <strong>{holdingMoney(String(tokenDetail.token?.attributes?.price_usd ?? selectedHolding.price_usd ?? ""))}</strong>
+                  </article>
+                  <article>
+                    <span>24H VOLUME</span>
+                    <strong>{money((tokenDetail.token?.attributes?.volume_usd as {h24?:string} | undefined)?.h24)}</strong>
+                  </article>
+                  <article>
+                    <span>TOTAL LIQUIDITY</span>
+                    <strong>{money(String(tokenDetail.token?.attributes?.total_reserve_in_usd ?? selectedHolding.total_reserve_in_usd ?? ""))}</strong>
+                  </article>
+                  <article>
+                    <span>24H CHANGE</span>
+                    <strong className={(numeric((tokenDetail.token?.attributes?.price_change_percentage as {h24?:string} | undefined)?.h24 ?? selectedHolding.h24_price_change_percentage) ?? 0) >= 0 ? "positive" : "negative"}>
+                      {numeric((tokenDetail.token?.attributes?.price_change_percentage as {h24?:string} | undefined)?.h24 ?? selectedHolding.h24_price_change_percentage) === null
+                        ? "—"
+                        : `${Number((tokenDetail.token?.attributes?.price_change_percentage as {h24?:string} | undefined)?.h24 ?? selectedHolding.h24_price_change_percentage) > 0 ? "+" : ""}${Number((tokenDetail.token?.attributes?.price_change_percentage as {h24?:string} | undefined)?.h24 ?? selectedHolding.h24_price_change_percentage).toFixed(2)}%`}
+                    </strong>
+                  </article>
+                  <article>
+                    <span>MARKET CAP</span>
+                    <strong>{money(String(tokenDetail.token?.attributes?.market_cap_usd ?? ""))}</strong>
+                  </article>
+                  <article>
+                    <span>FDV</span>
+                    <strong>{money(String(tokenDetail.token?.attributes?.fdv_usd ?? ""))}</strong>
+                  </article>
+                </div>
+
+                {tokenDetail.tokenError && (
+                  <div className="token-inline-note">{tokenDetail.tokenError} Some information below is shown using the wallet balance response.</div>
+                )}
+
+                <div className="pool-chart-card">
+                  <div className="pool-chart-heading">
+                    <div><div className="eyebrow">TOKEN PRICE HISTORY · USD</div><h3>{tokenChartPeriod} price chart</h3></div>
+                    <div className="chart-periods">
+                      {["24H", "7D", "30D"].map((period) => (
+                        <button key={period} className={tokenChartPeriod === period ? "active" : ""} onClick={() => setTokenChartPeriod(period)}>{period}</button>
+                      ))}
+                    </div>
+                  </div>
+                  {tokenDetailLoading && <div className="chart-loading">Updating token chart…</div>}
+                  {!tokenDetailLoading && (tokenDetail.chart?.length ?? 0) >= 2 && (
+                    <PoolPriceChart candles={tokenDetail.chart ?? []} />
+                  )}
+                  {!tokenDetailLoading && (tokenDetail.chart?.length ?? 0) < 2 && (
+                    <div className="chart-empty">{tokenDetail.chartError ?? "Not enough token price history to draw a chart yet."}</div>
+                  )}
+                  <div className="chart-source">Chart data: CoinGecko Onchain Token OHLCV · USD · {tokenDetail.chart?.length ?? 0} data points</div>
+                </div>
+
+                <div className="token-pools-section">
+                  <div className="pool-chart-heading">
+                    <div><div className="eyebrow">MARKETS</div><h3>Top Solana trading pools</h3></div>
+                    <span className="result-count">{tokenDetail.pools?.length ?? 0} pools</span>
+                  </div>
+                  {tokenDetail.poolsError && <div className="token-inline-note">{tokenDetail.poolsError}</div>}
+                  {(tokenDetail.pools?.length ?? 0) === 0 ? (
+                    <div className="chart-empty">CoinGecko has not returned a trading pool for this token.</div>
+                  ) : (
+                    <div className="token-pools-list">
+                      {tokenDetail.pools?.slice(0, 6).map((pool, index) => (
+                        <button key={pool.id ?? index} className="token-pool-row" onClick={() => openTokenPool(pool)}>
+                          <div className="token-pool-pair">
+                            <div className="token-pair-icons">
+                              <TokenAvatar src={pool.base_token_image_url} symbol={pool.base_token_symbol} size={25}/>
+                              <TokenAvatar src={pool.quote_token_image_url} symbol={pool.quote_token_symbol} size={21}/>
+                            </div>
+                            <div>
+                              <strong>{pool.attributes.name ?? "Solana pool"}</strong>
+                              <small>{pool.dex_name ?? "DEX"} · {pool.attributes.address ? `${pool.attributes.address.slice(0,7)}…${pool.attributes.address.slice(-5)}` : "Pool address unavailable"}</small>
+                            </div>
+                          </div>
+                          <div className="token-pool-stats">
+                            <span>VOL {money(pool.attributes.volume_usd?.h24)}</span>
+                            <span>LIQ {money(pool.attributes.reserve_in_usd)}</span>
+                          </div>
+                          <span className="token-pool-open">View pool ↗</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+            <div className="pool-modal-footer">Token data powered by CoinGecko · Wallet position is read-only. Market metrics are informational and may be incomplete for unindexed tokens.</div>
+          </section>
+        </div>
+      )}
       {selectedPool && (
         <div className="pool-modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) closePoolDetails();
