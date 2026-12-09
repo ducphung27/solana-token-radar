@@ -2,6 +2,18 @@ import { NextResponse } from "next/server";
 
 export const revalidate = 60;
 
+type TokenMetadata = {
+  image_url?: string | null;
+  name?: string | null;
+  symbol?: string | null;
+};
+
+type IncludedResource = {
+  id?: string;
+  type?: string;
+  attributes?: TokenMetadata;
+};
+
 export async function GET() {
   const apiKey = process.env.COINGECKO_API_KEY;
 
@@ -34,9 +46,49 @@ export async function GET() {
     }
 
     const payload = await response.json();
-    return NextResponse.json(payload, {
-      headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate=120" },
-    });
+    const included: IncludedResource[] = Array.isArray(payload?.included) ? payload.included : [];
+    const tokenById = new Map<string, TokenMetadata>();
+
+    for (const resource of included) {
+      if (resource.id) {
+        tokenById.set(resource.id, {
+          image_url: resource.attributes?.image_url ?? null,
+          name: resource.attributes?.name ?? null,
+          symbol: resource.attributes?.symbol ?? null,
+        });
+      }
+    }
+
+    const data = Array.isArray(payload?.data)
+      ? payload.data.map((pool: {
+          id: string;
+          relationships?: {
+            base_token?: { data?: { id?: string } };
+            quote_token?: { data?: { id?: string } };
+          };
+          attributes?: Record<string, unknown>;
+        }) => {
+          const baseId = pool.relationships?.base_token?.data?.id;
+          const quoteId = pool.relationships?.quote_token?.data?.id;
+          const baseToken = baseId ? tokenById.get(baseId) : undefined;
+          const quoteToken = quoteId ? tokenById.get(quoteId) : undefined;
+
+          return {
+            ...pool,
+            base_token_image_url: baseToken?.image_url ?? null,
+            quote_token_image_url: quoteToken?.image_url ?? null,
+            base_token_name: baseToken?.name ?? null,
+            base_token_symbol: baseToken?.symbol ?? null,
+            quote_token_name: quoteToken?.name ?? null,
+            quote_token_symbol: quoteToken?.symbol ?? null,
+          };
+        })
+      : [];
+
+    return NextResponse.json(
+      { ...payload, data },
+      { headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate=120" } }
+    );
   } catch {
     return NextResponse.json({ error: "Could not reach CoinGecko API." }, { status: 502 });
   }
