@@ -61,3 +61,7 @@ These are informational market-data heuristics only. They are not a token audit,
 ## Notes
 
 The dashboard shows the pool data returned by the CoinGecko Onchain API for the Solana network. It is an exploratory analytics tool, not financial advice. Add screenshots and a demo recording after testing the deployed app.
+
+## Token logos
+
+The wallet portfolio and pool tables show token logos from CoinGecko Onchain token metadata when available. Pool rows display base and quote token logos. If a token has no indexed image or its image cannot load, the interface uses a symbol/name fallback avatar.
