@@ -88,8 +88,22 @@ const holdingBalance = (holding: WalletHolding) => {
 const holdingMoney = (value?: string | null) => {
   const amount = numeric(value);
   if (amount === null) return "—";
-  if (amount > 0 && amount < 0.01) return `${amount.toPrecision(4)}`;
-  return money(amount);
+
+  const absolute = Math.abs(amount);
+  if (absolute >= 1_000) return money(amount);
+
+  // Keep small portfolio values readable and always show their USD currency.
+  // Example: 1.97e-7 becomes "$0.000000197", not "1.970e-7".
+  const maxFractionDigits =
+    absolute >= 1
+      ? 2
+      : Math.min(14, Math.max(2, Math.ceil(-Math.log10(absolute || 1)) + 2));
+
+  return `${amount.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: maxFractionDigits,
+    useGrouping: true,
+  })}`;
 };
 
 const assessHoldingRisk = (holding: WalletHolding): RiskAssessment => {
@@ -539,7 +553,10 @@ export default function Home() {
                                   </div>
                                 </div>
                               </td>
-                              <td className="holding-balance">{holdingBalance(holding)}</td>
+                              <td>
+                                <div className="holding-balance">{holdingBalance(holding)}</div>
+                                <div className="balance-usd-note">≈ {holdingMoney(holding.value_usd)} total value</div>
+                              </td>
                               <td>{holdingMoney(holding.price_usd)}</td>
                               <td className="holding-value">{holdingMoney(holding.value_usd)}</td>
                               <td className={change !== null && change >= 0 ? "positive" : change !== null ? "negative" : "muted-value"}>
