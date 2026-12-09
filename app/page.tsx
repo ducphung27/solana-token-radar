@@ -17,6 +17,8 @@ type Pool = {
 };
 
 type ApiPayload = { data?: Pool[]; error?: string; detail?: string };
+type RiskLevel = "HIGH" | "MEDIUM" | "LOW";
+type RiskAssessment = { level: RiskLevel; reasons: string[] };
 
 const money = (value?: string | number | null) => {
   const n = Number(value);
@@ -24,13 +26,54 @@ const money = (value?: string | number | null) => {
   if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(2)}B`;
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
-  return `$${n.toFixed(4)}`;
+  return `$${n.toFixed(2)}`;
 };
 
 const price = (value?: string) => {
   const n = Number(value);
   if (!Number.isFinite(n)) return "—";
   return n < 0.01 ? `$${n.toPrecision(4)}` : `$${n.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
+};
+
+const numeric = (value?: string) => {
+  if (value === undefined || value === null || value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+const assessRisk = (pool: Pool): RiskAssessment => {
+  const liquidity = numeric(pool.attributes.reserve_in_usd);
+  const volume = numeric(pool.attributes.volume_usd?.h24);
+  const change = numeric(pool.attributes.price_change_percentage?.h24);
+  const reasons: string[] = [];
+
+  if (liquidity === null || volume === null || change === null) {
+    reasons.push("Thiếu một hoặc nhiều chỉ số thị trường");
+  }
+  if (liquidity !== null && liquidity < 10_000) {
+    reasons.push("Thanh khoản dưới $10K");
+  }
+  if (volume !== null && volume < 10_000) {
+    reasons.push("Volume 24h dưới $10K");
+  }
+  if (change !== null && Math.abs(change) >= 50) {
+    reasons.push("Biến động giá 24h từ 50% trở lên");
+  }
+
+  if (reasons.length === 0) return { level: "LOW", reasons: ["Không phát hiện tín hiệu theo các ngưỡng hiện tại"] };
+
+  const highRisk =
+    (liquidity !== null && liquidity < 2_500) ||
+    (liquidity !== null && liquidity < 10_000 && volume !== null && volume < 10_000) ||
+    (liquidity !== null && liquidity < 25_000 && change !== null && Math.abs(change) >= 100);
+
+  return { level: highRisk ? "HIGH" : "MEDIUM", reasons };
+};
+
+const riskLabel = (level: RiskLevel) => {
+  if (level === "HIGH") return "High signal";
+  if (level === "MEDIUM") return "Caution";
+  return "No flag";
 };
 
 export default function Home() {
@@ -40,6 +83,11 @@ export default function Home() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [watchlist, setWatchlist] = useState<string[]>([]);
+  const [minLiquidity, setMinLiquidity] = useState("0");
+  const [minVolume, setMinVolume] = useState("0");
+  const [maxChange, setMaxChange] = useState("0");
+  const [sortBy, setSortBy] = useState("volume");
+  const [riskOnly, setRiskOnly] = useState(false);
   const walletId = publicKey?.toBase58() ?? "";
 
   useEffect(() => {
@@ -72,10 +120,58 @@ export default function Home() {
 
   useEffect(() => { void loadPools(); }, [loadPools]);
 
+  const riskSummary = useMemo(() => {
+    const assessments = pools.map((pool) => assessRisk(pool));
+    return {
+      high: assessments.filter((item) => item.level === "HIGH").length,
+      medium: assessments.filter((item) => item.level === "MEDIUM").length,
+    };
+  }, [pools]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return pools.filter((pool) => !q || (pool.attributes.name ?? "").toLowerCase().includes(q));
-  }, [pools, query]);
+    const minLiq = Number(minLiquidity);
+    const minVol = Number(minVolume);
+    const maxAbsChange = Number(maxChange);
+
+    const result = pools.filter((pool) => {
+      const name = (pool.attributes.name ?? "").toLowerCase();
+      const address = (pool.attributes.address ?? "").toLowerCase();
+      const volume = numeric(pool.attributes.volume_usd?.h24);
+      const liquidity = numeric(pool.attributes.reserve_in_usd);
+      const change = numeric(pool.attributes.price_change_percentage?.h24);
+      const risk = assessRisk(pool);
+
+      if (q && !name.includes(q) && !address.includes(q)) return false;
+      if (minLiq > 0 && (liquidity === null || liquidity < minLiq)) return false;
+      if (minVol > 0 && (volume === null || volume < minVol)) return false;
+      if (maxAbsChange > 0 && (change === null || Math.abs(change) > maxAbsChange)) return false;
+      if (riskOnly && risk.level === "LOW") return false;
+      return true;
+    });
+
+    return result.sort((a, b) => {
+      const aVolume = numeric(a.attributes.volume_usd?.h24) ?? -1;
+      const bVolume = numeric(b.attributes.volume_usd?.h24) ?? -1;
+      const aLiquidity = numeric(a.attributes.reserve_in_usd) ?? -1;
+      const bLiquidity = numeric(b.attributes.reserve_in_usd) ?? -1;
+      const aChange = Math.abs(numeric(a.attributes.price_change_percentage?.h24) ?? -1);
+      const bChange = Math.abs(numeric(b.attributes.price_change_percentage?.h24) ?? -1);
+
+      if (sortBy === "liquidity") return bLiquidity - aLiquidity;
+      if (sortBy === "change") return bChange - aChange;
+      return bVolume - aVolume;
+    });
+  }, [pools, query, minLiquidity, minVolume, maxChange, sortBy, riskOnly]);
+
+  const resetFilters = () => {
+    setQuery("");
+    setMinLiquidity("0");
+    setMinVolume("0");
+    setMaxChange("0");
+    setSortBy("volume");
+    setRiskOnly(false);
+  };
 
   const toggleWatch = (poolId: string) => {
     if (!walletId) return;
@@ -87,8 +183,8 @@ export default function Home() {
   };
 
   const watched = pools.filter((pool) => watchlist.includes(pool.id));
-  const totalVolume = pools.reduce((sum, pool) => sum + Number(pool.attributes.volume_usd?.h24 ?? 0), 0);
-  const totalLiquidity = pools.reduce((sum, pool) => sum + Number(pool.attributes.reserve_in_usd ?? 0), 0);
+  const totalVolume = pools.reduce((sum, pool) => sum + (numeric(pool.attributes.volume_usd?.h24) ?? 0), 0);
+  const totalLiquidity = pools.reduce((sum, pool) => sum + (numeric(pool.attributes.reserve_in_usd) ?? 0), 0);
 
   return (
     <main className="shell">
@@ -117,32 +213,107 @@ export default function Home() {
         <article className="stat-card"><span>MY WATCHLIST</span><strong>{connected ? watchlist.length : "—"}</strong><small>{connected ? "Saved for this wallet" : "Connect wallet to save"}</small></article>
       </section>
 
+      <section className="risk-overview">
+        <div className="risk-overview-copy">
+          <div className="eyebrow">MARKET RISK SCAN</div>
+          <h2>Risk signals in loaded pools</h2>
+          <p>Heuristic flags based on liquidity, 24h volume and price movement.</p>
+        </div>
+        <div className="risk-counts">
+          <div className="risk-count high"><strong>{loading ? "…" : riskSummary.high}</strong><span>HIGH SIGNAL</span></div>
+          <div className="risk-count medium"><strong>{loading ? "…" : riskSummary.medium}</strong><span>CAUTION</span></div>
+          <div className="risk-count total"><strong>{loading ? "…" : riskSummary.high + riskSummary.medium}</strong><span>FLAGGED</span></div>
+        </div>
+      </section>
+
       <section className="content-card">
         <div className="section-heading">
           <div><div className="eyebrow">DISCOVER</div><h2>Trending Solana pools</h2><p>Top pools returned by CoinGecko Onchain API.</p></div>
           <button className="refresh" onClick={() => void loadPools()} disabled={loading}>{loading ? "Loading…" : "↻ Refresh data"}</button>
         </div>
+
+        <div className="filter-panel">
+          <div className="filter-title-row">
+            <div><div className="eyebrow">REFINE RESULTS</div><h3>Market filters</h3></div>
+            <button className="reset-filters" onClick={resetFilters}>Reset filters</button>
+          </div>
+          <div className="filter-grid">
+            <label className="filter-control">
+              <span>MIN. LIQUIDITY</span>
+              <select value={minLiquidity} onChange={(event) => setMinLiquidity(event.target.value)}>
+                <option value="0">Any liquidity</option>
+                <option value="2500">$2.5K+</option>
+                <option value="5000">$5K+</option>
+                <option value="10000">$10K+</option>
+                <option value="50000">$50K+</option>
+                <option value="100000">$100K+</option>
+              </select>
+            </label>
+            <label className="filter-control">
+              <span>MIN. 24H VOLUME</span>
+              <select value={minVolume} onChange={(event) => setMinVolume(event.target.value)}>
+                <option value="0">Any volume</option>
+                <option value="1000">$1K+</option>
+                <option value="5000">$5K+</option>
+                <option value="10000">$10K+</option>
+                <option value="50000">$50K+</option>
+                <option value="100000">$100K+</option>
+              </select>
+            </label>
+            <label className="filter-control">
+              <span>MAX. ABS. 24H CHANGE</span>
+              <select value={maxChange} onChange={(event) => setMaxChange(event.target.value)}>
+                <option value="0">No limit</option>
+                <option value="25">Within ±25%</option>
+                <option value="50">Within ±50%</option>
+                <option value="100">Within ±100%</option>
+                <option value="200">Within ±200%</option>
+              </select>
+            </label>
+            <label className="filter-control">
+              <span>SORT BY</span>
+              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+                <option value="volume">24h volume: high to low</option>
+                <option value="liquidity">Liquidity: high to low</option>
+                <option value="change">Largest 24h movement</option>
+              </select>
+            </label>
+          </div>
+          <div className="filter-bottom-row">
+            <label className="risk-toggle">
+              <input type="checkbox" checked={riskOnly} onChange={(event) => setRiskOnly(event.target.checked)} />
+              <span>Show pools with risk flags only</span>
+            </label>
+            <span className="result-count">Showing {filtered.length} of {pools.length} pools</span>
+          </div>
+        </div>
+
         <div className="toolbar">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search token or pool name…" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search token, pool or address…" />
           <span className="result-count">{filtered.length} markets</span>
         </div>
         {error && <div className="error-box"><b>Market data unavailable</b><span>{error}</span><small>Check your API key and plan access, then refresh.</small></div>}
         {loading && <div className="empty">Connecting to CoinGecko…</div>}
-        {!loading && !error && filtered.length === 0 && <div className="empty">No pools returned for this search.</div>}
+        {!loading && !error && filtered.length === 0 && <div className="empty">No pools match these filters. Try lowering the thresholds or reset filters.</div>}
         {!loading && !error && filtered.length > 0 && (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>POOL / DEX</th><th>PRICE (USD)</th><th>24H CHANGE</th><th>24H VOLUME</th><th>LIQUIDITY</th><th>WATCH</th></tr></thead>
+              <thead><tr><th>POOL / DEX</th><th>PRICE (USD)</th><th>24H CHANGE</th><th>24H VOLUME</th><th>LIQUIDITY</th><th>RISK SIGNAL</th><th>WATCH</th></tr></thead>
               <tbody>
                 {filtered.map((pool) => {
-                  const change = Number(pool.attributes.price_change_percentage?.h24);
+                  const change = numeric(pool.attributes.price_change_percentage?.h24);
                   const isWatched = watchlist.includes(pool.id);
+                  const risk = assessRisk(pool);
                   return <tr key={pool.id}>
                     <td><div className="pool-name">{pool.attributes.name ?? "Unknown pool"}</div><div className="pool-address">{pool.attributes.address ? `${pool.attributes.address.slice(0, 7)}…${pool.attributes.address.slice(-5)}` : "Solana DEX pool"}</div></td>
                     <td>{price(pool.attributes.base_token_price_usd)}</td>
-                    <td className={Number.isFinite(change) && change >= 0 ? "positive" : "negative"}>{Number.isFinite(change) ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%` : "—"}</td>
+                    <td className={change !== null && change >= 0 ? "positive" : "negative"}>{change !== null ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%` : "—"}</td>
                     <td>{money(pool.attributes.volume_usd?.h24)}</td>
                     <td>{money(pool.attributes.reserve_in_usd)}</td>
+                    <td>
+                      <div className={`risk-badge ${risk.level.toLowerCase()}`}>{risk.level === "HIGH" ? "▲" : risk.level === "MEDIUM" ? "!" : "✓"} {riskLabel(risk.level)}</div>
+                      {risk.level !== "LOW" && <div className="risk-reasons" title={risk.reasons.join(" · ")}>{risk.reasons.join(" · ")}</div>}
+                    </td>
                     <td><button className={`watch ${isWatched ? "active" : ""}`} onClick={() => toggleWatch(pool.id)} disabled={!connected} title={!connected ? "Connect a Solana wallet first" : "Toggle watchlist"}>{isWatched ? "★ Saved" : "☆ Save"}</button></td>
                   </tr>;
                 })}
@@ -150,6 +321,7 @@ export default function Home() {
             </table>
           </div>
         )}
+        <div className="risk-disclaimer"><strong>Risk scan is informational only.</strong> Flags are simple market-data heuristics, not a token audit, contract-risk assessment, or guarantee of safety. Low liquidity and sharp price moves can change quickly.</div>
       </section>
 
       <section className="watch-panel">
