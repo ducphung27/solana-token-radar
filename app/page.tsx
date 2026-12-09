@@ -6,6 +6,12 @@ import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 
 type Pool = {
   id: string;
+  base_token_image_url?: string | null;
+  quote_token_image_url?: string | null;
+  base_token_name?: string | null;
+  base_token_symbol?: string | null;
+  quote_token_name?: string | null;
+  quote_token_symbol?: string | null;
   attributes: {
     name?: string;
     address?: string;
@@ -148,6 +154,39 @@ const riskLabel = (level: RiskLevel) => {
   if (level === "MEDIUM") return "Caution";
   return "No flag";
 };
+
+function TokenAvatar({
+  src,
+  symbol,
+  name,
+  size = 30,
+}: {
+  src?: string | null;
+  symbol?: string | null;
+  name?: string | null;
+  size?: number;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  const shortLabel = (symbol || name || "?").trim().slice(0, 2).toUpperCase();
+  const fallback = shortLabel === "SO" ? "◎" : shortLabel;
+
+  return (
+    <span className="token-avatar" style={{ width: size, height: size, minWidth: size }}>
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={name || symbol || "Token"}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="token-avatar-fallback">{fallback || "◎"}</span>
+      )}
+    </span>
+  );
+}
 
 export default function Home() {
   const { publicKey, connected } = useWallet();
@@ -479,14 +518,24 @@ export default function Home() {
                           return (
                             <tr key={`${holding.network ?? "solana"}-${holding.address}-${index}`}>
                               <td>
-                                <div className="holding-asset-name">
-                                  {holding.name || holding.symbol || "Unlabelled token"}
-                                  {holding.symbol && <span>{holding.symbol}</span>}
-                                </div>
-                                <div className="pool-address">
-                                  {holding.token_type === "native" ? "Native asset" : "SPL token"}
-                                  {" · "}
-                                  {holding.address.slice(0, 6)}…{holding.address.slice(-5)}
+                                <div className="asset-cell">
+                                  <TokenAvatar
+                                    src={holding.image_url}
+                                    symbol={holding.symbol}
+                                    name={holding.name}
+                                    size={32}
+                                  />
+                                  <div>
+                                    <div className="holding-asset-name">
+                                      {holding.name || holding.symbol || "Unlabelled token"}
+                                      {holding.symbol && <span>{holding.symbol}</span>}
+                                    </div>
+                                    <div className="pool-address">
+                                      {holding.token_type === "native" ? "Native asset" : "SPL token"}
+                                      {" · "}
+                                      {holding.address.slice(0, 6)}…{holding.address.slice(-5)}
+                                    </div>
+                                  </div>
                                 </div>
                               </td>
                               <td className="holding-balance">{holdingBalance(holding)}</td>
@@ -617,7 +666,30 @@ export default function Home() {
                   const isWatched = watchlist.includes(pool.id);
                   const risk = assessRisk(pool);
                   return <tr key={pool.id}>
-                    <td><div className="pool-name">{pool.attributes.name ?? "Unknown pool"}</div><div className="pool-address">{pool.attributes.address ? `${pool.attributes.address.slice(0, 7)}…${pool.attributes.address.slice(-5)}` : "Solana DEX pool"}</div></td>
+                    <td>
+                      <div className="asset-cell pool-asset-cell">
+                        <div className="token-pair-icons">
+                          <TokenAvatar
+                            src={pool.base_token_image_url}
+                            symbol={pool.base_token_symbol}
+                            name={pool.base_token_name}
+                            size={30}
+                          />
+                          {pool.quote_token_image_url && (
+                            <TokenAvatar
+                              src={pool.quote_token_image_url}
+                              symbol={pool.quote_token_symbol}
+                              name={pool.quote_token_name}
+                              size={25}
+                            />
+                          )}
+                        </div>
+                        <div>
+                          <div className="pool-name">{pool.attributes.name ?? "Unknown pool"}</div>
+                          <div className="pool-address">{pool.attributes.address ? `${pool.attributes.address.slice(0, 7)}…${pool.attributes.address.slice(-5)}` : "Solana DEX pool"}</div>
+                        </div>
+                      </div>
+                    </td>
                     <td>{price(pool.attributes.base_token_price_usd)}</td>
                     <td className={change !== null && change >= 0 ? "positive" : "negative"}>{change !== null ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%` : "—"}</td>
                     <td>{money(pool.attributes.volume_usd?.h24)}</td>
