@@ -29,6 +29,7 @@ type WalletHolding = {
   token_type?: string;
   name?: string | null;
   symbol?: string | null;
+  image_url?: string | null;
   decimals?: number | null;
   balance_raw?: string | null;
   balance?: string | null;
