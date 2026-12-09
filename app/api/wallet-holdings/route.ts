@@ -21,18 +21,27 @@ type TokenInfoResource = {
   };
 };
 
+const NATIVE_SOL_ADDRESS = "11111111111111111111111111111111";
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+
 async function loadTokenImages(addresses: string[], apiKey: string) {
   const metadataByAddress = new Map<string, { image_url?: string | null; name?: string | null; symbol?: string | null }>();
-  const uniqueAddresses = [...new Set(addresses)]
-    .filter((address) => address && address !== "11111111111111111111111111111111");
 
-  // CoinGecko's multi-token info endpoint accepts multiple mint addresses.
-  // Keep batches small and let missing/unlisted metadata fall back gracefully.
-  for (let index = 0; index < uniqueAddresses.length; index += 30) {
-    const batch = uniqueAddresses.slice(index, index + 30);
+  // Native SOL uses the system-program address in wallet balance responses.
+  // Query the canonical wrapped-SOL mint to obtain the same asset's token image.
+  const requestedAddresses = [...new Set(
+    addresses
+      .filter(Boolean)
+      .map((address) => address === NATIVE_SOL_ADDRESS ? WRAPPED_SOL_MINT : address)
+  )];
+
+  // CoinGecko's bulk token-data endpoint accepts comma-separated mint addresses
+  // and returns attributes.image_url directly (without an /info suffix).
+  for (let index = 0; index < requestedAddresses.length; index += 30) {
+    const batch = requestedAddresses.slice(index, index + 30);
     try {
       const infoUrl = new URL(
-        `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${batch.map(encodeURIComponent).join(",")}/info`
+        `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${batch.map(encodeURIComponent).join(",")}`
       );
       const response = await fetch(infoUrl.toString(), {
         headers: { accept: "application/json", "x-cg-pro-api-key": apiKey },
@@ -127,7 +136,11 @@ export async function GET(request: NextRequest) {
       apiKey
     );
     const balancesWithImages = balances.map((balance) => {
-      const metadata = balance.address ? imageMetadata.get(balance.address.toLowerCase()) : undefined;
+      const lookupAddress =
+        balance.token_type === "native" || balance.address === NATIVE_SOL_ADDRESS
+          ? WRAPPED_SOL_MINT
+          : balance.address;
+      const metadata = lookupAddress ? imageMetadata.get(lookupAddress.toLowerCase()) : undefined;
       return {
         ...balance,
         image_url: balance.image_url ?? metadata?.image_url ?? null,
