@@ -12,6 +12,9 @@ type Pool = {
   base_token_symbol?: string | null;
   quote_token_name?: string | null;
   quote_token_symbol?: string | null;
+  base_token_address?: string | null;
+  quote_token_address?: string | null;
+  dex_name?: string | null;
   attributes: {
     name?: string;
     address?: string;
@@ -23,6 +26,12 @@ type Pool = {
 };
 
 type ApiPayload = { data?: Pool[]; error?: string; detail?: string };
+type PoolDetailPayload = {
+  data?: Pool & { attributes: Pool["attributes"] & Record<string, unknown> };
+  chart?: number[][];
+  chartError?: string | null;
+  error?: string;
+};
 type WalletHolding = {
   network?: string;
   address: string;
@@ -203,12 +212,67 @@ function TokenAvatar({
   );
 }
 
+function PoolPriceChart({ candles }: { candles: number[][] }) {
+  const points = candles
+    .map((candle) => ({ time: candle[0], close: candle[4], volume: candle[5] }))
+    .filter((point) => Number.isFinite(point.close) && point.close > 0);
+  if (points.length < 2) return <div className="chart-empty">Not enough price points for this chart.</div>;
+
+  const values = points.map((point) => point.close);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || Math.max(Math.abs(max) * 0.01, 1e-12);
+  const width = 900;
+  const height = 250;
+  const padX = 18;
+  const padY = 18;
+  const coords = points.map((point, index) => {
+    const x = padX + (index / (points.length - 1)) * (width - padX * 2);
+    const y = height - padY - ((point.close - min) / range) * (height - padY * 2);
+    return { x, y };
+  });
+  const linePath = coords.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ");
+  const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${height - padY} L ${coords[0].x} ${height - padY} Z`;
+  const firstTime = new Date(points[0].time * 1000);
+  const lastTime = new Date(points[points.length - 1].time * 1000);
+
+  return (
+    <div className="price-chart">
+      <div className="chart-range-labels"><span>Low {price(String(min))}</span><span>High {price(String(max))}</span></div>
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Pool USD price history chart">
+        <defs>
+          <linearGradient id="pool-chart-fill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#b7f36b" stopOpacity=".28"/>
+            <stop offset="100%" stopColor="#b7f36b" stopOpacity="0"/>
+          </linearGradient>
+        </defs>
+        {[0.25,0.5,0.75].map((fraction) => (
+          <line key={fraction} x1="0" x2={width} y1={padY + fraction * (height-padY*2)} y2={padY + fraction * (height-padY*2)} stroke="#293647" strokeDasharray="4 7"/>
+        ))}
+        <path d={areaPath} fill="url(#pool-chart-fill)"/>
+        <path d={linePath} fill="none" stroke="#b7f36b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+        <circle cx={coords[coords.length-1].x} cy={coords[coords.length-1].y} r="5" fill="#b7f36b" stroke="#0e151f" strokeWidth="3"/>
+      </svg>
+      <div className="chart-range-labels"><span>{firstTime.toLocaleString()}</span><span>{lastTime.toLocaleString()}</span></div>
+      <div className="chart-current"><span>Latest close</span><strong>{price(String(points[points.length-1].close))}</strong></div>
+    </div>
+  );
+}
+
 export default function Home() {
   const { publicKey, connected } = useWallet();
   const [pools, setPools] = useState<Pool[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [searchPools, setSearchPools] = useState<Pool[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [selectedPool, setSelectedPool] = useState<Pool | null>(null);
+  const [poolDetail, setPoolDetail] = useState<PoolDetailPayload | null>(null);
+  const [poolDetailLoading, setPoolDetailLoading] = useState(false);
+  const [poolDetailError, setPoolDetailError] = useState("");
+  const [chartPeriod, setChartPeriod] = useState("24H");
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [minLiquidity, setMinLiquidity] = useState("0");
   const [minVolume, setMinVolume] = useState("0");
@@ -254,6 +318,44 @@ export default function Home() {
   }, []);
 
   useEffect(() => { void loadPools(); }, [loadPools]);
+
+  // Search token names, symbols, mint addresses and pool addresses against CoinGecko.
+  // Debouncing prevents one API request per keystroke.
+  useEffect(() => {
+    const searchTerm = query.trim();
+    if (!searchTerm) {
+      setSearchPools([]);
+      setSearchError("");
+      setSearching(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+      setSearchError("");
+      try {
+        const response = await fetch(
+          `/api/pools/search?query=${encodeURIComponent(searchTerm)}`,
+          { cache: "no-store", signal: controller.signal }
+        );
+        const payload: ApiPayload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Không thể tìm kiếm token/pool.");
+        setSearchPools(payload.data ?? []);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setSearchPools([]);
+        setSearchError(err instanceof Error ? err.message : "Đã xảy ra lỗi khi tìm kiếm.");
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   const loadWalletHoldings = useCallback(async () => {
     if (!walletId) {
@@ -328,19 +430,29 @@ export default function Home() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const poolSource = q ? searchPools : pools;
     const minLiq = Number(minLiquidity);
     const minVol = Number(minVolume);
     const maxAbsChange = Number(maxChange);
 
-    const result = pools.filter((pool) => {
-      const name = (pool.attributes.name ?? "").toLowerCase();
-      const address = (pool.attributes.address ?? "").toLowerCase();
+    const result = poolSource.filter((pool) => {
+      const searchableText = [
+        pool.attributes.name,
+        pool.attributes.address,
+        pool.base_token_name,
+        pool.base_token_symbol,
+        pool.base_token_address,
+        pool.quote_token_name,
+        pool.quote_token_symbol,
+        pool.quote_token_address,
+        pool.dex_name,
+      ].filter(Boolean).join(" ").toLowerCase();
       const volume = numeric(pool.attributes.volume_usd?.h24);
       const liquidity = numeric(pool.attributes.reserve_in_usd);
       const change = numeric(pool.attributes.price_change_percentage?.h24);
       const risk = assessRisk(pool);
 
-      if (q && !name.includes(q) && !address.includes(q)) return false;
+      if (q && !searchableText.includes(q)) return false;
       if (minLiq > 0 && (liquidity === null || liquidity < minLiq)) return false;
       if (minVol > 0 && (volume === null || volume < minVol)) return false;
       if (maxAbsChange > 0 && (change === null || Math.abs(change) > maxAbsChange)) return false;
@@ -360,7 +472,7 @@ export default function Home() {
       if (sortBy === "change") return bChange - aChange;
       return bVolume - aVolume;
     });
-  }, [pools, query, minLiquidity, minVolume, maxChange, sortBy, riskOnly]);
+  }, [pools, searchPools, query, minLiquidity, minVolume, maxChange, sortBy, riskOnly]);
 
   const resetFilters = () => {
     setQuery("");
@@ -370,6 +482,63 @@ export default function Home() {
     setSortBy("volume");
     setRiskOnly(false);
   };
+
+  const openPoolDetails = (pool: Pool) => {
+    setSelectedPool(pool);
+    setPoolDetail(null);
+    setPoolDetailError("");
+    setChartPeriod("24H");
+  };
+
+  const closePoolDetails = () => {
+    setSelectedPool(null);
+    setPoolDetail(null);
+    setPoolDetailError("");
+    setPoolDetailLoading(false);
+  };
+
+  useEffect(() => {
+    const poolAddress = selectedPool?.attributes.address;
+    if (!poolAddress) return;
+
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (chartPeriod === "24H") {
+      params.set("timeframe", "minute");
+      params.set("aggregate", "15");
+      params.set("limit", "96");
+    } else if (chartPeriod === "7D") {
+      params.set("timeframe", "hour");
+      params.set("aggregate", "4");
+      params.set("limit", "42");
+    } else {
+      params.set("timeframe", "day");
+      params.set("aggregate", "1");
+      params.set("limit", "30");
+    }
+
+    const loadDetail = async () => {
+      setPoolDetailLoading(true);
+      setPoolDetailError("");
+      try {
+        const response = await fetch(
+          `/api/pools/${encodeURIComponent(poolAddress)}?${params.toString()}`,
+          { cache: "no-store", signal: controller.signal }
+        );
+        const payload: PoolDetailPayload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Không thể tải chi tiết pool.");
+        setPoolDetail(payload);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setPoolDetailError(err instanceof Error ? err.message : "Không thể tải chi tiết pool.");
+      } finally {
+        if (!controller.signal.aborted) setPoolDetailLoading(false);
+      }
+    };
+
+    void loadDetail();
+    return () => controller.abort();
+  }, [selectedPool?.attributes.address, chartPeriod]);
 
   const toggleWatch = (poolId: string) => {
     if (!walletId) return;
@@ -668,12 +837,21 @@ export default function Home() {
         </div>
 
         <div className="toolbar">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search token, pool or address…" />
-          <span className="result-count">{filtered.length} markets</span>
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search token name, symbol, mint or pool address…"
+            aria-label="Search Solana tokens and pools"
+          />
+          <span className="result-count">
+            {searching ? "Searching CoinGecko…" : query.trim() ? `${filtered.length} search results` : `${filtered.length} markets`}
+          </span>
         </div>
-        {error && <div className="error-box"><b>Market data unavailable</b><span>{error}</span><small>Check your API key and plan access, then refresh.</small></div>}
-        {loading && <div className="empty">Connecting to CoinGecko…</div>}
-        {!loading && !error && filtered.length === 0 && <div className="empty">No pools match these filters. Try lowering the thresholds or reset filters.</div>}
+        {error && !query.trim() && <div className="error-box"><b>Market data unavailable</b><span>{error}</span><small>Check your API key and plan access, then refresh.</small></div>}
+        {searchError && <div className="error-box"><b>Search unavailable</b><span>{searchError}</span><small>Try again with a token symbol, token name or mint address.</small></div>}
+        {loading && !query.trim() && <div className="empty">Connecting to CoinGecko…</div>}
+        {searching && <div className="empty">Searching Solana token names, symbols and pool addresses…</div>}
+        {!loading && !searching && !error && !searchError && filtered.length === 0 && <div className="empty">{query.trim() ? "No Solana pools found for this token or address. Try the token symbol, full name or mint address." : "No pools match these filters. Try lowering the thresholds or reset filters."}</div>}
         {!loading && !error && filtered.length > 0 && (
           <div className="table-wrap">
             <table>
@@ -683,7 +861,20 @@ export default function Home() {
                   const change = numeric(pool.attributes.price_change_percentage?.h24);
                   const isWatched = watchlist.includes(pool.id);
                   const risk = assessRisk(pool);
-                  return <tr key={pool.id}>
+                  return <tr
+                    key={pool.id}
+                    className="pool-row-clickable"
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`View details for ${pool.attributes.name ?? "Solana pool"}`}
+                    onClick={() => openPoolDetails(pool)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        openPoolDetails(pool);
+                      }
+                    }}
+                  >
                     <td>
                       <div className="asset-cell pool-asset-cell">
                         <div className="token-pair-icons">
@@ -716,7 +907,7 @@ export default function Home() {
                       <div className={`risk-badge ${risk.level.toLowerCase()}`}>{risk.level === "HIGH" ? "▲" : risk.level === "MEDIUM" ? "!" : "✓"} {riskLabel(risk.level)}</div>
                       {risk.level !== "LOW" && <div className="risk-reasons" title={risk.reasons.join(" · ")}>{risk.reasons.join(" · ")}</div>}
                     </td>
-                    <td><button className={`watch ${isWatched ? "active" : ""}`} onClick={() => toggleWatch(pool.id)} disabled={!connected} title={!connected ? "Connect a Solana wallet first" : "Toggle watchlist"}>{isWatched ? "★ Saved" : "☆ Save"}</button></td>
+                    <td><button className={`watch ${isWatched ? "active" : ""}`} onClick={(event) => { event.stopPropagation(); toggleWatch(pool.id); }} disabled={!connected} title={!connected ? "Connect a Solana wallet first" : "Toggle watchlist"}>{isWatched ? "★ Saved" : "☆ Save"}</button></td>
                   </tr>;
                 })}
               </tbody>
@@ -732,6 +923,79 @@ export default function Home() {
       </section>
 
       <footer><span>Solana Token Radar</span><span>Market data by CoinGecko · For research and information only, not financial advice.</span></footer>
+      {selectedPool && (
+        <div className="pool-modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closePoolDetails();
+        }}>
+          <section className="pool-modal" role="dialog" aria-modal="true" aria-label="Pool details">
+            <div className="pool-modal-header">
+              <div className="pool-modal-title">
+                <div className="token-pair-icons modal-token-icons">
+                  <TokenAvatar src={poolDetail?.data?.base_token_image_url ?? selectedPool.base_token_image_url} symbol={poolDetail?.data?.base_token_symbol ?? selectedPool.base_token_symbol} size={36} />
+                  <TokenAvatar src={poolDetail?.data?.quote_token_image_url ?? selectedPool.quote_token_image_url} symbol={poolDetail?.data?.quote_token_symbol ?? selectedPool.quote_token_symbol} size={30} />
+                </div>
+                <div>
+                  <div className="eyebrow">SOLANA POOL DETAILS</div>
+                  <h2>{poolDetail?.data?.attributes.name ?? selectedPool.attributes.name ?? "Solana pool"}</h2>
+                  <p>{poolDetail?.data?.dex_name ?? selectedPool.dex_name ?? "DEX pool"} · {selectedPool.attributes.address?.slice(0, 8)}…{selectedPool.attributes.address?.slice(-6)}</p>
+                </div>
+              </div>
+              <button className="modal-close" onClick={closePoolDetails} aria-label="Close pool details">×</button>
+            </div>
+
+            {poolDetailLoading && !poolDetail && <div className="empty">Loading live pool details and OHLCV chart…</div>}
+            {poolDetailError && <div className="error-box"><b>Could not load pool details</b><span>{poolDetailError}</span></div>}
+
+            {poolDetail?.data && (
+              <>
+                <div className="pool-detail-metrics">
+                  <article><span>BASE TOKEN PRICE</span><strong>{price(String(poolDetail.data.attributes.base_token_price_usd ?? ""))}</strong></article>
+                  <article><span>24H VOLUME</span><strong>{money(poolDetail.data.attributes.volume_usd?.h24 as string | undefined)}</strong></article>
+                  <article><span>LIQUIDITY</span><strong>{money(poolDetail.data.attributes.reserve_in_usd as string | undefined)}</strong></article>
+                  <article><span>24H CHANGE</span><strong className={(numeric(poolDetail.data.attributes.price_change_percentage?.h24 as string | undefined) ?? 0) >= 0 ? "positive" : "negative"}>{numeric(poolDetail.data.attributes.price_change_percentage?.h24 as string | undefined) === null ? "—" : `${Number(poolDetail.data.attributes.price_change_percentage?.h24) > 0 ? "+" : ""}${Number(poolDetail.data.attributes.price_change_percentage?.h24).toFixed(2)}%`}</strong></article>
+                </div>
+
+                <div className="pool-chart-card">
+                  <div className="pool-chart-heading">
+                    <div><div className="eyebrow">PRICE HISTORY · USD</div><h3>{chartPeriod} price chart</h3></div>
+                    <div className="chart-periods">
+                      {["24H", "7D", "30D"].map((period) => (
+                        <button key={period} className={chartPeriod === period ? "active" : ""} onClick={() => setChartPeriod(period)}>{period}</button>
+                      ))}
+                    </div>
+                  </div>
+                  {poolDetailLoading && <div className="chart-loading">Updating chart…</div>}
+                  {!poolDetailLoading && (poolDetail.chart?.length ?? 0) >= 2 && (
+                    <PoolPriceChart candles={poolDetail.chart ?? []} />
+                  )}
+                  {!poolDetailLoading && (poolDetail.chart?.length ?? 0) < 2 && (
+                    <div className="chart-empty">{poolDetail.chartError ?? "Not enough historical trades to draw a chart for this pool yet."}</div>
+                  )}
+                  <div className="chart-source">Chart data: CoinGecko Onchain OHLCV · USD · {poolDetail.chart?.length ?? 0} data points</div>
+                </div>
+
+                <div className="pool-detail-lower">
+                  <div className="pool-detail-info">
+                    <h3>Pool information</h3>
+                    <div><span>Pool address</span><strong>{String(poolDetail.data.attributes.address ?? selectedPool.attributes.address ?? "—")}</strong></div>
+                    <div><span>Created</span><strong>{poolDetail.data.attributes.pool_created_at ? new Date(String(poolDetail.data.attributes.pool_created_at)).toLocaleString() : "—"}</strong></div>
+                    <div><span>Pool fee</span><strong>{poolDetail.data.attributes.pool_fee_percentage !== undefined ? `${poolDetail.data.attributes.pool_fee_percentage}%` : "—"}</strong></div>
+                    <div><span>DEX</span><strong>{poolDetail.data.dex_name ?? selectedPool.dex_name ?? "—"}</strong></div>
+                  </div>
+                  <div className="pool-detail-info">
+                    <h3>24H trading activity</h3>
+                    <div><span>Buys</span><strong>{String((poolDetail.data.attributes.transactions as {h24?:{buys?:number}} | undefined)?.h24?.buys ?? "—")}</strong></div>
+                    <div><span>Sells</span><strong>{String((poolDetail.data.attributes.transactions as {h24?:{sells?:number}} | undefined)?.h24?.sells ?? "—")}</strong></div>
+                    <div><span>Buy volume</span><strong>{money((poolDetail.data.attributes.buy_volume_usd as {h24?:string} | undefined)?.h24)}</strong></div>
+                    <div><span>Sell volume</span><strong>{money((poolDetail.data.attributes.sell_volume_usd as {h24?:string} | undefined)?.h24)}</strong></div>
+                  </div>
+                </div>
+              </>
+            )}
+            <div className="pool-modal-footer">Market data powered by CoinGecko · On-chain market metrics are informational and can change quickly.</div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
