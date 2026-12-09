@@ -14,3 +14,35 @@
 .risk-disclaimer{margin-top:14px;padding:11px 13px;border-left:2px solid #a77b42;background:#221e18;color:#b6a88f;font-size:9px;line-height:1.65}.risk-disclaimer strong{color:#e6c892}
 @media(max-width:900px){.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.risk-overview{align-items:flex-start;flex-direction:column}.risk-counts{width:100%}.risk-count{flex:1}}
 @media(max-width:760px){.filter-panel{padding:14px}.filter-grid{grid-template-columns:1fr 1fr;gap:10px}.risk-counts{gap:7px}.risk-count{min-width:0;padding:9px 7px}.risk-count strong{font-size:19px}.risk-count span{font-size:7px}.risk-overview{padding:17px}.filter-bottom-row{align-items:flex-start;flex-direction:column}.risk-reasons{max-width:140px}table{min-width:900px}}
+
+
+/* Read-only Solana wallet portfolio */
+.wallet-portfolio{margin:0 0 22px;padding:25px;background:linear-gradient(145deg,#121c29,#0e151f);border:1px solid #2b3a4d;border-radius:14px}
+.wallet-portfolio-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:19px}
+.wallet-portfolio-heading h2{margin:0;font-size:23px;letter-spacing:-.8px}.wallet-portfolio-heading p{margin:7px 0 0;color:var(--muted);font-size:11px;line-height:1.6}
+.wallet-connect-hint{padding:21px;border:1px dashed #3a4b5f;border-radius:9px;background:#0c131c;color:#aab8c7;font-size:12px;line-height:1.7}
+.wallet-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:0 0 18px}
+.wallet-metric-card{padding:16px 17px;border:1px solid #263447;border-radius:10px;background:#0b121c;min-width:0}
+.wallet-metric-card span{display:block;font:8px 'DM Mono';letter-spacing:1.1px;color:#8291a4}
+.wallet-metric-card strong{display:block;margin:10px 0 4px;font-size:24px;letter-spacing:-.7px;overflow-wrap:anywhere}
+.wallet-metric-card small{font-size:9px;color:#75849a}
+.wallet-metric-card .high-number{color:#ff8585}.wallet-metric-card .caution-number{color:#ffd184}
+.wallet-controls{display:flex;align-items:center;gap:15px;flex-wrap:wrap;margin:17px 0 12px}
+.wallet-controls>input{background:#0b111a;border:1px solid var(--line);border-radius:8px;padding:11px 13px;color:var(--text);width:min(330px,100%);outline:none;font:11px Manrope}
+.wallet-controls>input:focus{border-color:#6ba88a}
+.wallet-controls .result-count{margin-left:auto}
+.wallet-table{min-width:900px}
+.holding-asset-name{display:flex;align-items:center;gap:7px;font-weight:700;color:#e7eef6}
+.holding-asset-name span{font:8px 'DM Mono';padding:3px 6px;color:#b6d9d0;background:#1a2b2b;border:1px solid #2d4a47;border-radius:4px}
+.holding-balance{font:10px 'DM Mono';color:#cfdae7}
+.holding-value{font-weight:800;color:#e8f3e8}
+.muted-value{color:#8190a3}
+.wallet-privacy-note{margin-top:15px;padding:11px 13px;border-left:2px solid #4b9b86;background:#11211f;color:#a9c6be;font-size:9px;line-height:1.7}
+.wallet-privacy-note strong{color:#b7f36b}
+.wallet-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.wallet-pagination>div{display:flex;gap:7px}
+.wallet-pagination button:disabled{opacity:.4;cursor:not-allowed}
+.wallet-error{margin:12px 0}
+.risk-badge.unknown{color:#b7c2d2;background:#222c3a;border:1px solid #3a4a60}
+@media(max-width:900px){.wallet-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.wallet-portfolio{padding:20px}}
+@media(max-width:760px){.wallet-portfolio{padding:16px}.wallet-portfolio-heading{align-items:flex-start;flex-direction:column}.wallet-portfolio-heading h2{font-size:19px}.wallet-metrics{gap:8px}.wallet-metric-card{padding:13px}.wallet-metric-card strong{font-size:20px}.wallet-controls{align-items:flex-start;flex-direction:column;gap:10px}.wallet-controls>input{width:100%}.wallet-controls .result-count{margin-left:0}.wallet-pagination{align-items:flex-start;flex-direction:column}}
