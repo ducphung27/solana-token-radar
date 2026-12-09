@@ -3,6 +3,68 @@ import { PublicKey } from "@solana/web3.js";
 
 export const dynamic = "force-dynamic";
 
+type BalanceItem = {
+  address?: string;
+  name?: string | null;
+  symbol?: string | null;
+  image_url?: string | null;
+  [key: string]: unknown;
+};
+
+type TokenInfoResource = {
+  id?: string;
+  attributes?: {
+    address?: string;
+    name?: string | null;
+    symbol?: string | null;
+    image_url?: string | null;
+  };
+};
+
+async function loadTokenImages(addresses: string[], apiKey: string) {
+  const metadataByAddress = new Map<string, { image_url?: string | null; name?: string | null; symbol?: string | null }>();
+  const uniqueAddresses = [...new Set(addresses)]
+    .filter((address) => address && address !== "11111111111111111111111111111111");
+
+  // CoinGecko's multi-token info endpoint accepts multiple mint addresses.
+  // Keep batches small and let missing/unlisted metadata fall back gracefully.
+  for (let index = 0; index < uniqueAddresses.length; index += 30) {
+    const batch = uniqueAddresses.slice(index, index + 30);
+    try {
+      const infoUrl = new URL(
+        `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${batch.map(encodeURIComponent).join(",")}/info`
+      );
+      const response = await fetch(infoUrl.toString(), {
+        headers: { accept: "application/json", "x-cg-pro-api-key": apiKey },
+        cache: "no-store",
+      });
+      if (!response.ok) continue;
+
+      const payload = await response.json();
+      const resources: TokenInfoResource[] = Array.isArray(payload?.data)
+        ? payload.data
+        : payload?.data
+          ? [payload.data]
+          : [];
+
+      for (const resource of resources) {
+        const address = resource.attributes?.address ??
+          (resource.id?.startsWith("solana_") ? resource.id.slice("solana_".length) : resource.id);
+        if (!address) continue;
+        metadataByAddress.set(address.toLowerCase(), {
+          image_url: resource.attributes?.image_url ?? null,
+          name: resource.attributes?.name ?? null,
+          symbol: resource.attributes?.symbol ?? null,
+        });
+      }
+    } catch {
+      // Token icons are an enhancement only; one metadata failure must not hide balances.
+    }
+  }
+
+  return metadataByAddress;
+}
+
 export async function GET(request: NextRequest) {
   const apiKey = process.env.COINGECKO_API_KEY;
   if (!apiKey) {
@@ -59,14 +121,29 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const balances: BalanceItem[] = attributes.balances;
+    const imageMetadata = await loadTokenImages(
+      balances.map((balance) => balance.address ?? ""),
+      apiKey
+    );
+    const balancesWithImages = balances.map((balance) => {
+      const metadata = balance.address ? imageMetadata.get(balance.address.toLowerCase()) : undefined;
+      return {
+        ...balance,
+        image_url: balance.image_url ?? metadata?.image_url ?? null,
+        name: balance.name ?? metadata?.name ?? null,
+        symbol: balance.symbol ?? metadata?.symbol ?? null,
+      };
+    });
+
     return NextResponse.json(
       {
         data: {
           wallet_address: attributes.wallet_address ?? walletAddress,
           total_value_usd: attributes.total_value_usd ?? null,
-          total_holdings: attributes.total_holdings ?? attributes.balances.length,
+          total_holdings: attributes.total_holdings ?? balances.length,
           networks: attributes.networks ?? [],
-          balances: attributes.balances,
+          balances: balancesWithImages,
         },
       },
       { headers: { "Cache-Control": "private, no-store" } }
