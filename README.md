@@ -74,3 +74,10 @@ The Trending Solana Pools search field uses CoinGecko's Onchain Search Pools end
 Click any pool row to open its detail view. The detail view retrieves the pool's current metrics and OHLCV history from CoinGecko Onchain API. It offers 24-hour, 7-day, and 30-day price chart ranges, plus pool address, DEX, pool creation date, fee, 24-hour buys/sells, and buy/sell volume where returned by CoinGecko.
 
 The chart is based on CoinGecko OHLCV records in USD. Pools with insufficient trading history may not have enough candles to render a chart; the UI displays an explanatory message instead of fabricating data.
+
+
+## Wallet token detail view
+
+Each asset row in My Solana Portfolio is clickable. The token detail view uses CoinGecko Onchain API to retrieve token profile data by Solana mint address, top trading pools, and token OHLCV price history where available. Native SOL uses the canonical wrapped-SOL mint for token market data while the wallet holding itself remains identified as native SOL.
+
+The detail view includes wallet balance and position value, token USD price, 24-hour volume and price change, total liquidity, market cap and FDV when returned, a 24H / 7D / 30D OHLCV chart, and the top Solana trading pools. The top pool rows can be opened to the existing pool detail view. Unindexed tokens may have partial profile data or no token chart; in those cases, the view uses the available wallet balance data and shows a clear unavailable-data message.
