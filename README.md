@@ -65,3 +65,12 @@ The dashboard shows the pool data returned by the CoinGecko Onchain API for the 
 ## Token logos
 
 The wallet portfolio and pool tables show token logos from CoinGecko Onchain token metadata when available. Pool rows display base and quote token logos. If a token has no indexed image or its image cannot load, the interface uses a symbol/name fallback avatar.
+
+
+## Pool discovery and detail view
+
+The Trending Solana Pools search field uses CoinGecko's Onchain Search Pools endpoint and searches Solana pools by token name, token symbol, token contract/mint address, or pool address. Results include the base and quote token metadata and available token images.
+
+Click any pool row to open its detail view. The detail view retrieves the pool's current metrics and OHLCV history from CoinGecko Onchain API. It offers 24-hour, 7-day, and 30-day price chart ranges, plus pool address, DEX, pool creation date, fee, 24-hour buys/sells, and buy/sell volume where returned by CoinGecko.
+
+The chart is based on CoinGecko OHLCV records in USD. Pools with insufficient trading history may not have enough candles to render a chart; the UI displays an explanatory message instead of fabricating data.
