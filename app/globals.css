@@ -114,3 +114,66 @@
 .token-pool-stats{display:flex;flex-direction:column;gap:4px;min-width:75px;color:#a4b5c6;font:8px 'DM Mono';text-align:right}
 .token-pool-open{flex:0 0 auto;color:var(--green);font:8px 'DM Mono'}
 @media(max-width:760px){.token-portfolio-position{grid-template-columns:1fr 1fr}.token-pool-row{align-items:flex-start;flex-wrap:wrap}.token-pool-pair{min-width:100%;flex-basis:100%}.token-pool-stats{flex-direction:row;text-align:left;flex:1}.token-pool-open{margin-left:auto}}
+
+
+/* Separate Market and Portfolio workspaces */
+.app-tabs{display:flex;gap:8px;margin:18px 0 24px;padding:6px;border:1px solid #243449;border-radius:13px;background:#0c1520}
+.app-tab{position:relative;display:flex;align-items:center;gap:11px;min-width:180px;padding:11px 16px;border:1px solid transparent;border-radius:9px;background:transparent;color:#96a7ba;text-align:left;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.app-tab:hover{background:#142130;color:#e8f1f8}
+.app-tab.active{border-color:#385045;background:linear-gradient(135deg,#1c3028,#15242b);color:#eaf5ed}
+.app-tab-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid #344a4a;border-radius:9px;color:var(--green);font-size:19px}
+.app-tab strong{display:block;font-size:12px;letter-spacing:.2px}
+.app-tab small{display:block;margin-top:3px;color:#7f91a5;font-size:8px}
+.app-tab-status{position:absolute;top:10px;right:10px;width:7px;height:7px;border-radius:50%;background:#7bdc8b;box-shadow:0 0 0 3px #7bdc8b22}
+.portfolio-page-intro{display:flex;align-items:center;justify-content:space-between;gap:32px;margin:10px 0 22px;padding:30px 32px;border:1px solid #2a3d4f;border-radius:16px;background:radial-gradient(circle at 82% 20%,#24403966,transparent 38%),linear-gradient(125deg,#142332,#0d1722)}
+.portfolio-page-intro h1{margin:8px 0 10px;font-size:clamp(28px,4vw,44px);line-height:1.05;letter-spacing:-1.8px}
+.portfolio-page-intro h1 span{color:var(--green)}
+.portfolio-page-intro p{max-width:650px;margin:0;color:#a3b2c2;font-size:12px;line-height:1.7}
+.portfolio-intro-note{display:flex;flex-direction:column;gap:8px;max-width:260px;padding:16px;border:1px solid #344b4c;border-radius:11px;background:#0c171c}
+.portfolio-intro-note strong{color:var(--green);font:9px 'DM Mono';letter-spacing:1px}
+.portfolio-intro-note span{color:#a4b4c5;font-size:10px;line-height:1.6}
+.portfolio-intro-note small{color:#718a8a;font:8px 'DM Mono'}
+.market-insights{margin:20px 0 24px;padding:22px;border:1px solid #293b4c;border-radius:14px;background:linear-gradient(140deg,#111e2a,#0b141f)}
+.insights-heading{align-items:flex-start;margin-bottom:16px}
+.insights-heading h2{margin:5px 0;font-size:20px}
+.insights-heading p{margin:0;color:#8394a8;font-size:10px}
+.insight-updated{display:flex;align-items:center;gap:7px;color:#8ea0b2;font:8px 'DM Mono';white-space:nowrap}
+.live-dot{width:7px;height:7px;border-radius:50%;background:#7bdc8b;box-shadow:0 0 0 3px #7bdc8b20}
+.insight-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.insight-card{display:flex;flex-direction:column;min-width:0;min-height:160px;padding:15px;border:1px solid #2b3a4b;border-radius:10px;background:#0b1520}
+.insight-kicker{display:block;color:#8293a7;font:8px 'DM Mono';letter-spacing:1px}
+.insight-card strong{display:block;margin:14px 0 7px;color:#e5eef5;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.insight-card b{display:block;color:var(--green);font:700 20px 'DM Mono';letter-spacing:-.5px}
+.insight-card small{display:block;margin-top:8px;color:#8494a7;font-size:8px;line-height:1.6}
+.insight-watch b{color:#f3ca80}
+.insight-empty{display:grid;place-items:center;min-height:90px;color:#8fa0b4;font-size:10px}
+.insight-scope{margin-top:13px;color:#65788e;font:8px 'DM Mono';line-height:1.6}
+.risk-count.unknown strong{color:#aab8c8}
+.portfolio-intelligence{margin:18px 0 20px;padding:19px;border:1px solid #2d4650;border-radius:13px;background:linear-gradient(145deg,#12232a,#0c1721)}
+.portfolio-intelligence-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:15px}
+.portfolio-intelligence-heading h3{margin:5px 0 5px;font-size:17px}
+.portfolio-intelligence-heading p{margin:0;color:#8497a9;font-size:9px;line-height:1.6}
+.coverage-pill{flex:0 0 auto;padding:7px 9px;border:1px solid #3c6557;border-radius:20px;background:#193128;color:#9fdfb3;font:8px 'DM Mono'}
+.portfolio-insight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:15px}
+.portfolio-insight-card{min-width:0;padding:14px;border:1px solid #2a3b4b;border-radius:9px;background:#0b151f}
+.portfolio-insight-card>strong{display:block;margin:10px 0 6px;color:#eaf2f7;font:700 23px 'DM Mono'}
+.portfolio-insight-card small{display:block;color:#8494a6;font-size:8px;line-height:1.6}
+.concentration-card>strong{color:var(--green)}
+.allocation-panel{margin-top:12px;padding:15px;border:1px solid #293b4c;border-radius:10px;background:#0b151f}
+.allocation-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.allocation-panel-heading strong{display:block;color:#e7eff5;font-size:11px}
+.allocation-panel-heading small{display:block;margin-top:4px;color:#8192a5;font-size:8px}
+.allocation-panel-heading>span{color:#73879c;font:8px 'DM Mono'}
+.allocation-list{display:flex;flex-direction:column;gap:11px}
+.allocation-row{min-width:0}
+.allocation-label{display:flex;align-items:center;gap:8px;min-width:0}
+.allocation-label>span{width:16px;color:#6e8297;font:8px 'DM Mono';text-align:center}
+.allocation-label strong{min-width:0;max-width:42%;overflow:hidden;color:#dce7ef;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.allocation-label small{color:#7f91a5;font:8px 'DM Mono'}
+.allocation-label b{margin-left:auto;color:#aee6b9;font:9px 'DM Mono'}
+.allocation-track{height:5px;margin:7px 0 0 49px;overflow:hidden;border-radius:10px;background:#202d3a}
+.allocation-track i{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#5caa83,#b7f36b)}
+.allocation-empty{padding:18px 5px;color:#8293a7;font-size:9px}
+.portfolio-intelligence-note{margin-top:11px;color:#708196;font-size:8px;line-height:1.6}
+@media(max-width:1000px){.insight-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.app-tabs{margin:12px 0 18px}.app-tab{flex:1;min-width:0;padding:10px}.app-tab small{font-size:7px}.portfolio-page-intro{align-items:flex-start;flex-direction:column;padding:22px 18px}.portfolio-intro-note{max-width:none;width:100%}.market-insights{padding:16px}.insights-heading{flex-direction:column;gap:10px}.insight-grid{grid-template-columns:1fr 1fr}.insight-card{min-height:145px;padding:12px}.portfolio-insight-grid{grid-template-columns:1fr}.portfolio-intelligence{padding:15px}.portfolio-intelligence-heading{flex-direction:column}.coverage-pill{align-self:flex-start}.allocation-label strong{max-width:36%}}
