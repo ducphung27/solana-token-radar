@@ -177,3 +177,9 @@
 .portfolio-intelligence-note{margin-top:11px;color:#708196;font-size:8px;line-height:1.6}
 @media(max-width:1000px){.insight-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.app-tabs{margin:12px 0 18px}.app-tab{flex:1;min-width:0;padding:10px}.app-tab small{font-size:7px}.portfolio-page-intro{align-items:flex-start;flex-direction:column;padding:22px 18px}.portfolio-intro-note{max-width:none;width:100%}.market-insights{padding:16px}.insights-heading{flex-direction:column;gap:10px}.insight-grid{grid-template-columns:1fr 1fr}.insight-card{min-height:145px;padding:12px}.portfolio-insight-grid{grid-template-columns:1fr}.portfolio-intelligence{padding:15px}.portfolio-intelligence-heading{flex-direction:column}.coverage-pill{align-self:flex-start}.allocation-label strong{max-width:36%}}
+
+@media(max-width:760px){
+  .risk-overview{align-items:flex-start;flex-direction:column}
+  .risk-counts{width:100%;flex-wrap:wrap}
+  .risk-count{flex:1;min-width:76px;padding:9px 8px}
+}
