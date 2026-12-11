@@ -303,7 +303,7 @@ export default function Home() {
   const [minLiquidity, setMinLiquidity] = useState("0");
   const [minVolume, setMinVolume] = useState("0");
   const [maxChange, setMaxChange] = useState("0");
-  const [sortBy, setSortBy] = useState("volume");
+  const [sortBy, setSortBy] = useState("trending");
   const [riskOnly, setRiskOnly] = useState(false);
   const [walletHoldings, setWalletHoldings] = useState<WalletHolding[]>([]);
   const [walletTotalValueUsd, setWalletTotalValueUsd] = useState<string | null>(null);
@@ -488,6 +488,8 @@ export default function Home() {
       return true;
     });
 
+    if (sortBy === "trending") return result;
+
     return result.sort((a, b) => {
       const aVolume = numeric(a.attributes.volume_usd?.h24) ?? -1;
       const bVolume = numeric(b.attributes.volume_usd?.h24) ?? -1;
@@ -507,7 +509,7 @@ export default function Home() {
     setMinLiquidity("0");
     setMinVolume("0");
     setMaxChange("0");
-    setSortBy("volume");
+    setSortBy("trending");
     setRiskOnly(false);
   };
 
@@ -886,8 +888,9 @@ export default function Home() {
               </select>
             </label>
             <label className="filter-control">
-              <span>SORT BY</span>
+              <span>SORT WITHIN PAGE</span>
               <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+                <option value="trending">CoinGecko trending rank</option>
                 <option value="volume">24h volume: high to low</option>
                 <option value="liquidity">Liquidity: high to low</option>
                 <option value="change">Largest 24h movement</option>
