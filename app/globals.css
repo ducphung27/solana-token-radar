@@ -196,3 +196,9 @@
 .pool-page-number:disabled,.pool-page-arrow:disabled{opacity:.35;cursor:not-allowed}
 .pool-page-ellipsis{padding:0 3px;color:#708197;font:10px 'DM Mono'}
 @media(max-width:760px){.pool-pagination{align-items:flex-start;flex-direction:column}.pool-page-controls{width:100%;justify-content:flex-start;flex-wrap:wrap}.pool-page-number,.pool-page-arrow{min-width:34px;height:34px}}
+
+.trending-header-controls{display:flex;align-items:flex-end;gap:10px}
+.trending-duration-control{display:flex;flex-direction:column;gap:5px;min-width:145px}
+.trending-duration-control span{color:#8394a8;font:8px 'DM Mono';letter-spacing:1px}
+.trending-duration-control select{min-height:36px;padding:8px 28px 8px 10px;border:1px solid #314456;border-radius:8px;background:#101c29;color:#dce7ef;font:10px 'DM Mono'}
+@media(max-width:760px){.trending-header-controls{width:100%;align-items:stretch;flex-direction:column}.trending-duration-control{min-width:0;width:100%}.trending-duration-control select{width:100%}}
