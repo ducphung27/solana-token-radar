@@ -73,7 +73,7 @@ Wallet balances are paginated at up to 100 holdings per page. Coverage and incom
 - Largest 24h move: largest absolute reported 24h price change among currently loaded pools.
 - Liquidity watch: identifies a loaded pool with reported liquidity below $10,000 and 24h volume of at least $10,000.
 
-The pool endpoint is currently requested for page 1. Market Insights and headline totals therefore describe the loaded pool set, not the complete Solana market.
+The Top Solana DEX Pools view calls CoinGecko `/onchain/networks/solana/pools` with `sort=h24_tx_count_desc` and `include=base_token,quote_token,dex`. Each API page returns up to 20 pools; the page selector requests the selected page from CoinGecko rather than slicing the first page in the browser. CoinGecko documents pagination beyond page 10 for paid plans (Analyst or above). The UI shows a rolling set of page numbers because the endpoint documentation does not provide a fixed total-page count. The existing sort selector reorders only the currently loaded API page. Search results use the separate Search Pools endpoint.\n\nMarket Insights and headline totals therefore describe only the currently loaded pool page, not the complete Solana market.
 
 ## Risk signals and limitations
 
