@@ -202,3 +202,23 @@
 .trending-duration-control span{color:#8394a8;font:8px 'DM Mono';letter-spacing:1px}
 .trending-duration-control select{min-height:36px;padding:8px 28px 8px 10px;border:1px solid #314456;border-radius:8px;background:#101c29;color:#dce7ef;font:10px 'DM Mono'}
 @media(max-width:760px){.trending-header-controls{width:100%;align-items:stretch;flex-direction:column}.trending-duration-control{min-width:0;width:100%}.trending-duration-control select{width:100%}}
+
+
+/* New Pools discovery feed */
+.market-feed-switcher{display:flex;gap:9px;margin:20px 0 18px;padding:6px;border:1px solid #293b4c;border-radius:12px;background:#0c1520}
+.market-feed-tab{display:flex;flex:1;flex-direction:column;gap:4px;min-width:0;padding:12px 15px;border:1px solid transparent;border-radius:8px;background:transparent;color:#9aaabd;text-align:left;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.market-feed-tab:hover{background:#142130;color:#eaf2f7}
+.market-feed-tab.active{border-color:#486957;background:linear-gradient(135deg,#1b3028,#14232a);color:#eaf5ed}
+.market-feed-tab strong{font-size:11px}
+.market-feed-tab span{color:#8495a8;font-size:9px}
+.new-pools-panel{margin-top:0}
+.new-pool-context{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:16px 0}
+.new-pool-context>div{display:flex;flex-direction:column;gap:6px;min-width:0;padding:13px;border:1px solid #2b3b4c;border-radius:9px;background:#0b1520}
+.new-pool-context strong{color:#e6f0f6;font:700 17px 'DM Mono'}
+.new-pool-context span{color:#8798aa;font-size:9px;line-height:1.5}
+.new-pool-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr)) 2fr}
+.new-pool-filter-note{display:flex;align-items:center;padding:9px 12px;border:1px dashed #35475a;border-radius:8px;color:#8092a6;font-size:9px;line-height:1.6}
+.pool-age{color:#cce8b3;font:10px 'DM Mono';white-space:nowrap}
+.new-pools-table td{white-space:nowrap}
+.new-pools-table td:first-child{white-space:normal;min-width:220px}
+@media(max-width:760px){.market-feed-switcher{gap:5px}.market-feed-tab{padding:10px}.market-feed-tab strong{font-size:10px}.market-feed-tab span{font-size:8px}.new-pool-context{grid-template-columns:1fr}.new-pool-filter-grid{grid-template-columns:1fr}.new-pool-filter-note{min-height:50px}}
