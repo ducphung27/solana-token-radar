@@ -22,6 +22,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Page must be a positive integer." }, { status: 400 });
   }
   const page = requestedPage;
+  const duration = requestUrl.searchParams.get("duration") ?? "24h";
+  if (!["5m", "1h", "6h", "24h"].includes(duration)) {
+    return NextResponse.json({ error: "Duration must be one of 5m, 1h, 6h or 24h." }, { status: 400 });
+  }
   const apiKey = process.env.COINGECKO_API_KEY;
 
   if (!apiKey) {
@@ -31,9 +35,9 @@ export async function GET(request: Request) {
     );
   }
 
-  const url = new URL("https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools");
+  const url = new URL("https://pro-api.coingecko.com/api/v3/onchain/networks/solana/trending_pools");
   url.searchParams.set("page", String(page));
-  url.searchParams.set("sort", "h24_tx_count_desc");
+  url.searchParams.set("duration", duration);
   url.searchParams.set("include", "base_token,quote_token,dex");
 
   try {
@@ -94,7 +98,7 @@ export async function GET(request: Request) {
       : [];
 
     return NextResponse.json(
-      { ...payload, data, current_page: page, pools_per_page: 20 },
+      { ...payload, data, current_page: page, pools_per_page: 20, duration },
       { headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate=120" } }
     );
   } catch {
