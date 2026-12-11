@@ -14,7 +14,14 @@ type IncludedResource = {
   attributes?: TokenMetadata;
 };
 
-export async function GET() {
+export async function GET(request: Request) {
+  const requestUrl = new URL(request.url);
+  const rawPage = requestUrl.searchParams.get("page") ?? "1";
+  const requestedPage = Number(rawPage);
+  if (!Number.isSafeInteger(requestedPage) || requestedPage < 1 || requestedPage > 1000) {
+    return NextResponse.json({ error: "Page must be a positive integer." }, { status: 400 });
+  }
+  const page = requestedPage;
   const apiKey = process.env.COINGECKO_API_KEY;
 
   if (!apiKey) {
@@ -25,7 +32,8 @@ export async function GET() {
   }
 
   const url = new URL("https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools");
-  url.searchParams.set("page", "1");
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("sort", "h24_tx_count_desc");
   url.searchParams.set("include", "base_token,quote_token,dex");
 
   try {
@@ -86,7 +94,7 @@ export async function GET() {
       : [];
 
     return NextResponse.json(
-      { ...payload, data },
+      { ...payload, data, current_page: page, pools_per_page: 20 },
       { headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate=120" } }
     );
   } catch {
