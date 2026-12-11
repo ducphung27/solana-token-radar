@@ -280,6 +280,7 @@ export default function Home() {
   const { publicKey, connected } = useWallet();
   const [activeTab, setActiveTab] = useState<"market" | "portfolio">("market");
   const [pools, setPools] = useState<Pool[]>([]);
+  const [poolPage, setPoolPage] = useState(1);
   const [lastMarketUpdated, setLastMarketUpdated] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -330,7 +331,7 @@ export default function Home() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/pools", { cache: "no-store" });
+      const response = await fetch(`/api/pools?page=${poolPage}`, { cache: "no-store" });
       const payload: ApiPayload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Unable to load market data");
       setPools(payload.data ?? []);
@@ -340,7 +341,7 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [poolPage]);
 
   useEffect(() => { void loadPools(); }, [loadPools]);
 
@@ -651,6 +652,11 @@ export default function Home() {
   const totalVolume = pools.reduce((sum, pool) => sum + (numeric(pool.attributes.volume_usd?.h24) ?? 0), 0);
   const totalLiquidity = pools.reduce((sum, pool) => sum + (numeric(pool.attributes.reserve_in_usd) ?? 0), 0);
 
+  const poolPageNumbers = useMemo(() => {
+    const first = poolPage <= 3 ? 1 : poolPage - 2;
+    return Array.from({ length: 5 }, (_, index) => first + index);
+  }, [poolPage]);
+
   const marketInsights = useMemo(() => {
     const withVolume = pools.filter((pool) => numeric(pool.attributes.volume_usd?.h24) !== null);
     const highestVolume = [...withVolume].sort(
@@ -875,7 +881,7 @@ export default function Home() {
               <input type="checkbox" checked={riskOnly} onChange={(event) => setRiskOnly(event.target.checked)} />
               <span>Show pools with risk flags only</span>
             </label>
-            <span className="result-count">Showing {filtered.length} of {pools.length} pools</span>
+            <span className="result-count">Showing {filtered.length} of {pools.length} pools · Page {poolPage}</span>
           </div>
         </div>
 
@@ -956,6 +962,48 @@ export default function Home() {
               </tbody>
             </table>
           </div>
+        )}
+        {!query.trim() && (
+          <div className="pool-pagination">
+            <div className="pool-pagination-summary">
+              <strong>Page {poolPage}</strong>
+              <span>{pools.length} pools loaded · up to 20 pools per API page</span>
+            </div>
+            <div className="pool-page-controls" aria-label="Pool result pages">
+              <button
+                type="button"
+                className="pool-page-arrow"
+                disabled={loading || poolPage <= 1}
+                onClick={() => setPoolPage((current) => Math.max(1, current - 1))}
+                aria-label="Previous page"
+              >‹</button>
+              {poolPage > 3 && <>
+                <button type="button" className="pool-page-number" disabled={loading} onClick={() => setPoolPage(1)}>1</button>
+                <span className="pool-page-ellipsis">…</span>
+              </>}
+              {poolPageNumbers.map((pageNumber) => (
+                <button
+                  key={pageNumber}
+                  type="button"
+                  className={`pool-page-number ${poolPage === pageNumber ? "active" : ""}`}
+                  aria-current={poolPage === pageNumber ? "page" : undefined}
+                  disabled={loading}
+                  onClick={() => setPoolPage(pageNumber)}
+                >{pageNumber}</button>
+              ))}
+              <button
+                type="button"
+                className="pool-page-arrow"
+                disabled={loading || pools.length < 20}
+                onClick={() => setPoolPage((current) => current + 1)}
+                aria-label="Next page"
+                title={pools.length < 20 ? "No more results reported on this page" : "Next page"}
+              >›</button>
+            </div>
+          </div>
+        )}
+        {poolPage > 1 && pools.length === 0 && !loading && !query.trim() && (
+          <div className="empty">No pools were returned for page {poolPage}. Go back to a previous page to continue browsing.</div>
         )}
         <div className="risk-disclaimer"><strong>Risk scan is informational only.</strong> Flags are simple market-data heuristics, not a token audit, contract-risk assessment, or guarantee of safety. Low liquidity and sharp price moves can change quickly.</div>
       </section>
