@@ -13,7 +13,8 @@ The goal is to connect a user's public Solana wallet holdings with the market co
 
 ## Features
 
-- CoinGecko Onchain Solana pool discovery, search and pool detail views.
+- CoinGecko Onchain Solana trending-pool discovery, search and pool detail views.
+- New Pools discovery for pools created in the last 48 hours, with server-side pagination, pool age, liquidity / 24h volume filters and market-data risk heuristics.
 - Market insights for highest loaded-pool volume, volume-to-liquidity comparison, largest reported 24h move, and a low-liquidity / higher-volume watch condition.
 - Liquidity, volume and price-movement filters.
 - OHLCV charts for pool and token detail views where data is available.
@@ -74,6 +75,15 @@ The Market tab uses CoinGecko's Trending Pools by Network endpoint:
 The default trend window is 24 hours. Users can switch to 5 minutes, 1 hour, 6 hours, or 24 hours. The endpoint returns liquidity pools ranked as trending by CoinGecko for the selected duration. It does not return a deduplicated token ranking: the same token may appear in multiple pools, and each row represents a base/quote liquidity pool.
 
 Each API page returns up to 20 pools. The numbered page controls request the chosen page directly from CoinGecko, rather than splitting the first page in the browser. CoinGecko documents pagination beyond page 10 for Analyst plans and above. The endpoint does not expose a fixed total-page count, so the UI uses previous/next navigation and a rolling page-number window. Search results continue to use the separate Search Pools endpoint.
+
+## New Pools discovery
+
+The New Pools view uses CoinGecko's network-specific endpoint:
+`/onchain/networks/solana/new_pools`.
+
+CoinGecko documents this feed as returning newly created pools from the past 48 hours, with up to 20 pools per page. The app requests base-token, quote-token and DEX metadata, then shows pool age, reported USD price, 24h price change, 24h volume, liquidity and the existing informational market-risk heuristic. Users can narrow the current API page by minimum liquidity and minimum 24h volume. These client-side thresholds apply only to the currently loaded page; they do not scan all new pools or all Solana markets. The API page controls request subsequent pages directly from CoinGecko.
+
+Newness is a discovery attribute, not a quality or safety signal. The displayed risk labels are market-data heuristics and are not smart-contract audits or honeypot checks.
 
 ## Market insights methodology
 
