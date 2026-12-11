@@ -825,7 +825,7 @@ export default function Home() {
       </section>
       <section className="content-card">
         <div className="section-heading">
-          <div><div className="eyebrow">DISCOVER</div><h2>Trending Solana pools</h2><p>Top pools returned by CoinGecko Onchain API.</p></div>
+          <div><div className="eyebrow">DISCOVER</div><h2>Top Solana DEX pools</h2><p>Top pools by 24h transaction count. Each row represents a liquidity pool, not a unique token.</p></div>
           <button className="refresh" onClick={() => void loadPools()} disabled={loading}>{loading ? "Loading…" : "↻ Refresh data"}</button>
         </div>
 
