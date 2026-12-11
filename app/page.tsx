@@ -1047,7 +1047,7 @@ export default function Home() {
                 ) : (
                   <div className="allocation-list">
                     {portfolioAnalytics.topFive.map(({holding, value}, index) => {
-                      const total = numeric(walletTotalValueUsd) ?? portfolioAnalytics.topFive.reduce((sum, item) => sum + (item.value ?? 0), 0);
+                      const total = numeric(walletTotalValueUsd) ?? walletHoldings.reduce((sum, item) => sum + (numeric(item.value_usd) ?? 0), 0);
                       const share = total > 0 ? ((value ?? 0) / total) * 100 : 0;
                       return (
                         <div className="allocation-row" key={`${holding.address}-allocation`}>
