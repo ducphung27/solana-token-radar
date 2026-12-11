@@ -183,3 +183,16 @@
   .risk-counts{width:100%;flex-wrap:wrap}
   .risk-count{flex:1;min-width:76px;padding:9px 8px}
 }
+
+
+/* Server-side pagination for CoinGecko Top Pools */
+.pool-pagination{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:16px 0 5px;padding:13px 14px;border:1px solid #28394a;border-radius:10px;background:#0b141f}
+.pool-pagination-summary strong{display:block;color:#e7eef5;font-size:10px}
+.pool-pagination-summary span{display:block;margin-top:4px;color:#77899d;font:8px 'DM Mono'}
+.pool-page-controls{display:flex;align-items:center;gap:5px}
+.pool-page-number,.pool-page-arrow{display:grid;place-items:center;min-width:32px;height:32px;padding:0 8px;border:1px solid #2c3d4f;border-radius:7px;background:#111d2a;color:#9cabbc;font:10px 'DM Mono';cursor:pointer}
+.pool-page-number:hover,.pool-page-arrow:hover:not(:disabled){border-color:#547767;color:var(--green);background:#16271f}
+.pool-page-number.active{border-color:#557d68;background:#1a3328;color:#a8e4ba;box-shadow:inset 0 0 0 1px #557d6833}
+.pool-page-number:disabled,.pool-page-arrow:disabled{opacity:.35;cursor:not-allowed}
+.pool-page-ellipsis{padding:0 3px;color:#708197;font:10px 'DM Mono'}
+@media(max-width:760px){.pool-pagination{align-items:flex-start;flex-direction:column}.pool-page-controls{width:100%;justify-content:flex-start;flex-wrap:wrap}.pool-page-number,.pool-page-arrow{min-width:34px;height:34px}}
