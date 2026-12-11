@@ -160,27 +160,33 @@ const assessRisk = (pool: Pool): RiskAssessment => {
   const change = numeric(pool.attributes.price_change_percentage?.h24);
   const reasons: string[] = [];
 
-  if (liquidity === null || volume === null || change === null) {
-    reasons.push("Thiếu một hoặc nhiều chỉ số thị trường");
-  }
   if (liquidity !== null && liquidity < 10_000) {
-    reasons.push("Thanh khoản dưới $10K");
+    reasons.push("Liquidity below $10K");
   }
   if (volume !== null && volume < 10_000) {
-    reasons.push("Volume 24h dưới $10K");
+    reasons.push("24h volume below $10K");
   }
   if (change !== null && Math.abs(change) >= 50) {
-    reasons.push("Biến động giá 24h từ 50% trở lên");
+    reasons.push("24h price move of 50% or more");
   }
-
-  if (reasons.length === 0) return { level: "LOW", reasons: ["Không phát hiện tín hiệu theo các ngưỡng hiện tại"] };
 
   const highRisk =
     (liquidity !== null && liquidity < 2_500) ||
     (liquidity !== null && liquidity < 10_000 && volume !== null && volume < 10_000) ||
     (liquidity !== null && liquidity < 25_000 && change !== null && Math.abs(change) >= 100);
 
-  return { level: highRisk ? "HIGH" : "MEDIUM", reasons };
+  if (highRisk) return { level: "HIGH", reasons };
+  if (reasons.length > 0) return { level: "MEDIUM", reasons };
+
+  const missing: string[] = [];
+  if (liquidity === null) missing.push("liquidity");
+  if (volume === null) missing.push("24h volume");
+  if (change === null) missing.push("24h price change");
+  if (missing.length > 0) {
+    return { level: "UNKNOWN", reasons: [`Missing data: ${missing.join(", ")}`] };
+  }
+
+  return { level: "LOW", reasons: ["No signal crossed the current thresholds"] };
 };
 
 const riskLabel = (level: RiskLevel) => {
@@ -271,7 +277,9 @@ function PoolPriceChart({ candles }: { candles: number[][] }) {
 
 export default function Home() {
   const { publicKey, connected } = useWallet();
+  const [activeTab, setActiveTab] = useState<"market" | "portfolio">("market");
   const [pools, setPools] = useState<Pool[]>([]);
+  const [lastMarketUpdated, setLastMarketUpdated] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -325,6 +333,7 @@ export default function Home() {
       const payload: ApiPayload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Unable to load market data");
       setPools(payload.data ?? []);
+      setLastMarketUpdated(new Date());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error");
     } finally {
@@ -440,6 +449,7 @@ export default function Home() {
     return {
       high: assessments.filter((item) => item.level === "HIGH").length,
       medium: assessments.filter((item) => item.level === "MEDIUM").length,
+      unknown: assessments.filter((item) => item.level === "UNKNOWN").length,
     };
   }, [pools]);
 
@@ -640,6 +650,50 @@ export default function Home() {
   const totalVolume = pools.reduce((sum, pool) => sum + (numeric(pool.attributes.volume_usd?.h24) ?? 0), 0);
   const totalLiquidity = pools.reduce((sum, pool) => sum + (numeric(pool.attributes.reserve_in_usd) ?? 0), 0);
 
+  const marketInsights = useMemo(() => {
+    const withVolume = pools.filter((pool) => numeric(pool.attributes.volume_usd?.h24) !== null);
+    const highestVolume = [...withVolume].sort(
+      (a, b) => (numeric(b.attributes.volume_usd?.h24) ?? -1) - (numeric(a.attributes.volume_usd?.h24) ?? -1)
+    )[0] ?? null;
+    const highestTurnover = pools
+      .map((pool) => ({
+        pool,
+        volume: numeric(pool.attributes.volume_usd?.h24),
+        liquidity: numeric(pool.attributes.reserve_in_usd),
+      }))
+      .filter((item) => item.volume !== null && item.liquidity !== null && item.liquidity >= 10_000 && item.liquidity > 0)
+      .sort((a, b) => (b.volume! / b.liquidity!) - (a.volume! / a.liquidity!))[0] ?? null;
+    const largestMove = pools
+      .map((pool) => ({ pool, change: numeric(pool.attributes.price_change_percentage?.h24) }))
+      .filter((item) => item.change !== null)
+      .sort((a, b) => Math.abs(b.change!) - Math.abs(a.change!))[0] ?? null;
+    const liquidityWatch = pools
+      .map((pool) => ({ pool, liquidity: numeric(pool.attributes.reserve_in_usd), volume: numeric(pool.attributes.volume_usd?.h24) }))
+      .filter((item) => item.liquidity !== null && item.volume !== null && item.liquidity < 10_000 && item.volume >= 10_000)
+      .sort((a, b) => (b.volume! / Math.max(b.liquidity!, 1)) - (a.volume! / Math.max(a.liquidity!, 1)))[0] ?? null;
+    return { highestVolume, highestTurnover, largestMove, liquidityWatch };
+  }, [pools]);
+
+  const portfolioAnalytics = useMemo(() => {
+    const ranked = [...walletHoldings]
+      .map((holding) => ({ holding, value: numeric(holding.value_usd), price: numeric(holding.price_usd) }))
+      .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+    const priced = ranked.filter((item) => item.value !== null && item.price !== null);
+    const walletTotal = numeric(walletTotalValueUsd);
+    const loadedValue = ranked.reduce((sum, item) => sum + (item.value ?? 0), 0);
+    const denominator = walletTotal !== null && walletTotal > 0 ? walletTotal : loadedValue;
+    const topThreeValue = priced.slice(0, 3).reduce((sum, item) => sum + (item.value ?? 0), 0);
+    return {
+      pricedCount: priced.length,
+      unpricedCount: Math.max(0, ranked.length - priced.length),
+      coverage: ranked.length > 0 ? (priced.length / ranked.length) * 100 : 0,
+      topThree: priced.slice(0, 3),
+      topFive: priced.slice(0, 5),
+      topThreeShare: denominator > 0 ? (topThreeValue / denominator) * 100 : null,
+      usesWalletTotal: walletTotal !== null && walletTotal > 0,
+    };
+  }, [walletHoldings, walletTotalValueUsd]);
+
   return (
     <main className="shell">
       <header className="topbar">
@@ -650,6 +704,32 @@ export default function Home() {
         </div>
       </header>
 
+      <nav className="app-tabs" role="tablist" aria-label="Solana Token Radar sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "market"}
+          className={`app-tab ${activeTab === "market" ? "active" : ""}`}
+          onClick={() => setActiveTab("market")}
+        >
+          <span className="app-tab-icon">◈</span>
+          <span><strong>Market</strong><small>Trending pools & insights</small></span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "portfolio"}
+          className={`app-tab ${activeTab === "portfolio" ? "active" : ""}`}
+          onClick={() => setActiveTab("portfolio")}
+        >
+          <span className="app-tab-icon">▦</span>
+          <span><strong>Portfolio</strong><small>Wallet intelligence</small></span>
+          {connected && <i className="app-tab-status" aria-label="Wallet connected" />}
+        </button>
+      </nav>
+
+      {activeTab === "market" && (
+        <>
       <section className="hero">
         <div>
           <div className="eyebrow">ONCHAIN MARKET INTELLIGENCE</div>
@@ -677,9 +757,232 @@ export default function Home() {
           <div className="risk-count high"><strong>{loading ? "…" : riskSummary.high}</strong><span>HIGH SIGNAL</span></div>
           <div className="risk-count medium"><strong>{loading ? "…" : riskSummary.medium}</strong><span>CAUTION</span></div>
           <div className="risk-count total"><strong>{loading ? "…" : riskSummary.high + riskSummary.medium}</strong><span>FLAGGED</span></div>
+          <div className="risk-count unknown"><strong>{loading ? "…" : riskSummary.unknown}</strong><span>UNKNOWN</span></div>
         </div>
       </section>
 
+
+      <section className="market-insights">
+        <div className="section-heading insights-heading">
+          <div>
+            <div className="eyebrow">LIVE DATA INTERPRETATION</div>
+            <h2>Market insights</h2>
+            <p>Highlights calculated from the CoinGecko pools currently loaded below.</p>
+          </div>
+          <div className="insight-updated">
+            <span className="live-dot" />
+            {lastMarketUpdated ? `Updated ${lastMarketUpdated.toLocaleTimeString()}` : "Waiting for market data"}
+          </div>
+        </div>
+        {loading ? (
+          <div className="insight-empty">Analyzing loaded Solana pools…</div>
+        ) : pools.length === 0 ? (
+          <div className="insight-empty">Insights will appear when pool data is available.</div>
+        ) : (
+          <div className="insight-grid">
+            <article className="insight-card">
+              <span className="insight-kicker">HIGHEST 24H VOLUME</span>
+              {marketInsights.highestVolume ? <>
+                <strong>{marketInsights.highestVolume.attributes.name ?? "Solana pool"}</strong>
+                <b>{money(marketInsights.highestVolume.attributes.volume_usd?.h24)}</b>
+                <small>Largest reported trading volume in this loaded pool set.</small>
+              </> : <small>Volume data is unavailable for the loaded pools.</small>}
+            </article>
+            <article className="insight-card">
+              <span className="insight-kicker">VOLUME / LIQUIDITY</span>
+              {marketInsights.highestTurnover ? <>
+                <strong>{marketInsights.highestTurnover.pool.attributes.name ?? "Solana pool"}</strong>
+                <b>{((marketInsights.highestTurnover.volume! / marketInsights.highestTurnover.liquidity!) * 100).toFixed(1)}%</b>
+                <small>24h volume relative to pool liquidity. A comparison metric, not slippage or net flows.</small>
+              </> : <small>No pool has enough reported liquidity and volume data for this comparison.</small>}
+            </article>
+            <article className="insight-card">
+              <span className="insight-kicker">LARGEST 24H MOVE</span>
+              {marketInsights.largestMove ? <>
+                <strong>{marketInsights.largestMove.pool.attributes.name ?? "Solana pool"}</strong>
+                <b className={marketInsights.largestMove.change! >= 0 ? "positive" : "negative"}>{marketInsights.largestMove.change! > 0 ? "+" : ""}{marketInsights.largestMove.change!.toFixed(2)}%</b>
+                <small>Largest absolute price movement among loaded pools.</small>
+              </> : <small>Price-change data is unavailable for the loaded pools.</small>}
+            </article>
+            <article className="insight-card insight-watch">
+              <span className="insight-kicker">LIQUIDITY WATCH</span>
+              {marketInsights.liquidityWatch ? <>
+                <strong>{marketInsights.liquidityWatch.pool.attributes.name ?? "Solana pool"}</strong>
+                <b>{money(marketInsights.liquidityWatch.liquidity)}</b>
+                <small>Liquidity below $10K while reported 24h volume is at least $10K. Review the pool context.</small>
+              </> : <small>No pool in the loaded set currently matches this watch condition.</small>}
+            </article>
+          </div>
+        )}
+        <div className="insight-scope">Scope: {pools.length} loaded pools from CoinGecko Onchain API. This is not a complete scan of every Solana pool.</div>
+      </section>
+      <section className="content-card">
+        <div className="section-heading">
+          <div><div className="eyebrow">DISCOVER</div><h2>Trending Solana pools</h2><p>Top pools returned by CoinGecko Onchain API.</p></div>
+          <button className="refresh" onClick={() => void loadPools()} disabled={loading}>{loading ? "Loading…" : "↻ Refresh data"}</button>
+        </div>
+
+        <div className="filter-panel">
+          <div className="filter-title-row">
+            <div><div className="eyebrow">REFINE RESULTS</div><h3>Market filters</h3></div>
+            <button className="reset-filters" onClick={resetFilters}>Reset filters</button>
+          </div>
+          <div className="filter-grid">
+            <label className="filter-control">
+              <span>MIN. LIQUIDITY</span>
+              <select value={minLiquidity} onChange={(event) => setMinLiquidity(event.target.value)}>
+                <option value="0">Any liquidity</option>
+                <option value="2500">$2.5K+</option>
+                <option value="5000">$5K+</option>
+                <option value="10000">$10K+</option>
+                <option value="50000">$50K+</option>
+                <option value="100000">$100K+</option>
+              </select>
+            </label>
+            <label className="filter-control">
+              <span>MIN. 24H VOLUME</span>
+              <select value={minVolume} onChange={(event) => setMinVolume(event.target.value)}>
+                <option value="0">Any volume</option>
+                <option value="1000">$1K+</option>
+                <option value="5000">$5K+</option>
+                <option value="10000">$10K+</option>
+                <option value="50000">$50K+</option>
+                <option value="100000">$100K+</option>
+              </select>
+            </label>
+            <label className="filter-control">
+              <span>MAX. ABS. 24H CHANGE</span>
+              <select value={maxChange} onChange={(event) => setMaxChange(event.target.value)}>
+                <option value="0">No limit</option>
+                <option value="25">Within ±25%</option>
+                <option value="50">Within ±50%</option>
+                <option value="100">Within ±100%</option>
+                <option value="200">Within ±200%</option>
+              </select>
+            </label>
+            <label className="filter-control">
+              <span>SORT BY</span>
+              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+                <option value="volume">24h volume: high to low</option>
+                <option value="liquidity">Liquidity: high to low</option>
+                <option value="change">Largest 24h movement</option>
+              </select>
+            </label>
+          </div>
+          <div className="filter-bottom-row">
+            <label className="risk-toggle">
+              <input type="checkbox" checked={riskOnly} onChange={(event) => setRiskOnly(event.target.checked)} />
+              <span>Show pools with risk flags only</span>
+            </label>
+            <span className="result-count">Showing {filtered.length} of {pools.length} pools</span>
+          </div>
+        </div>
+
+        <div className="toolbar">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search token name, symbol, mint or pool address…"
+            aria-label="Search Solana tokens and pools"
+          />
+          <span className="result-count">
+            {searching ? "Searching CoinGecko…" : query.trim() ? `${filtered.length} search results` : `${filtered.length} markets`}
+          </span>
+        </div>
+        {error && !query.trim() && <div className="error-box"><b>Market data unavailable</b><span>{error}</span><small>Check your API key and plan access, then refresh.</small></div>}
+        {searchError && <div className="error-box"><b>Search unavailable</b><span>{searchError}</span><small>Try again with a token symbol, token name or mint address.</small></div>}
+        {loading && !query.trim() && <div className="empty">Connecting to CoinGecko…</div>}
+        {searching && <div className="empty">Searching Solana token names, symbols and pool addresses…</div>}
+        {!loading && !searching && !error && !searchError && filtered.length === 0 && <div className="empty">{query.trim() ? "No Solana pools found for this token or address. Try the token symbol, full name or mint address." : "No pools match these filters. Try lowering the thresholds or reset filters."}</div>}
+        {!loading && !error && filtered.length > 0 && (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>POOL / DEX</th><th>PRICE (USD)</th><th>24H CHANGE</th><th>24H VOLUME</th><th>LIQUIDITY</th><th>RISK SIGNAL</th><th>WATCH</th></tr></thead>
+              <tbody>
+                {filtered.map((pool) => {
+                  const change = numeric(pool.attributes.price_change_percentage?.h24);
+                  const isWatched = watchlist.includes(pool.id);
+                  const risk = assessRisk(pool);
+                  return <tr
+                    key={pool.id}
+                    className="pool-row-clickable"
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`View details for ${pool.attributes.name ?? "Solana pool"}`}
+                    onClick={() => openPoolDetails(pool)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        openPoolDetails(pool);
+                      }
+                    }}
+                  >
+                    <td>
+                      <div className="asset-cell pool-asset-cell">
+                        <div className="token-pair-icons">
+                          <TokenAvatar
+                            src={pool.base_token_image_url}
+                            symbol={pool.base_token_symbol}
+                            name={pool.base_token_name}
+                            size={30}
+                          />
+                          {pool.quote_token_image_url && (
+                            <TokenAvatar
+                              src={pool.quote_token_image_url}
+                              symbol={pool.quote_token_symbol}
+                              name={pool.quote_token_name}
+                              size={25}
+                            />
+                          )}
+                        </div>
+                        <div>
+                          <div className="pool-name">{pool.attributes.name ?? "Unknown pool"}</div>
+                          <div className="pool-address">{pool.attributes.address ? `${pool.attributes.address.slice(0, 7)}…${pool.attributes.address.slice(-5)}` : "Solana DEX pool"}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>{price(pool.attributes.base_token_price_usd)}</td>
+                    <td className={change !== null && change >= 0 ? "positive" : "negative"}>{change !== null ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%` : "—"}</td>
+                    <td>{money(pool.attributes.volume_usd?.h24)}</td>
+                    <td>{money(pool.attributes.reserve_in_usd)}</td>
+                    <td>
+                      <div className={`risk-badge ${risk.level.toLowerCase()}`}>{risk.level === "HIGH" ? "▲" : risk.level === "MEDIUM" ? "!" : "✓"} {riskLabel(risk.level)}</div>
+                      {risk.level !== "LOW" && <div className="risk-reasons" title={risk.reasons.join(" · ")}>{risk.reasons.join(" · ")}</div>}
+                    </td>
+                    <td><button className={`watch ${isWatched ? "active" : ""}`} onClick={(event) => { event.stopPropagation(); toggleWatch(pool.id); }} disabled={!connected} title={!connected ? "Connect a Solana wallet first" : "Toggle watchlist"}>{isWatched ? "★ Saved" : "☆ Save"}</button></td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="risk-disclaimer"><strong>Risk scan is informational only.</strong> Flags are simple market-data heuristics, not a token audit, contract-risk assessment, or guarantee of safety. Low liquidity and sharp price moves can change quickly.</div>
+      </section>
+
+      <section className="watch-panel">
+        <div><div className="eyebrow">PERSONAL SPACE</div><h2>My wallet watchlist</h2><p>{connected ? `Wallet ${walletId.slice(0, 5)}…${walletId.slice(-5)} · saved locally in this browser` : "Connect your Solana wallet to create a wallet-specific watchlist."}</p></div>
+        {connected && watched.length > 0 ? <div className="watch-chips">{watched.map((pool) => <span key={pool.id}>{pool.attributes.name ?? pool.id}</span>)}</div> : <div className="watch-empty">{connected ? "Save a pool above to add it here." : "Wallet not connected"}</div>}
+      </section>
+
+
+        </>
+      )}
+
+      {activeTab === "portfolio" && (
+        <>
+
+      <section className="portfolio-page-intro">
+        <div>
+          <div className="eyebrow">WALLET-AWARE SOLANA MARKET INTELLIGENCE</div>
+          <h1>Your portfolio,<br /><span>with market context.</span></h1>
+          <p>Connect a Solana wallet to understand asset allocation, data coverage, liquidity context and the markets behind each holding.</p>
+        </div>
+        <div className="portfolio-intro-note">
+          <strong>READ-ONLY WALLET VIEW</strong>
+          <span>Only your public wallet address is used for balance lookup. No signing or transactions required.</span>
+          <small>Powered by CoinGecko Onchain API</small>
+        </div>
+      </section>
       <section className="wallet-portfolio">
         <div className="wallet-portfolio-heading">
           <div>
@@ -706,6 +1009,67 @@ export default function Home() {
 
         {connected && (
           <>
+            <div className="portfolio-intelligence">
+              <div className="portfolio-intelligence-heading">
+                <div>
+                  <div className="eyebrow">PORTFOLIO INTELLIGENCE</div>
+                  <h3>Understand your allocation</h3>
+                  <p>Calculated from CoinGecko wallet balances and the market data currently available for each asset.</p>
+                </div>
+                <span className="coverage-pill">{portfolioAnalytics.coverage.toFixed(0)}% priced coverage</span>
+              </div>
+              <div className="portfolio-insight-grid">
+                <article className="portfolio-insight-card concentration-card">
+                  <span className="insight-kicker">TOP 3 CONCENTRATION</span>
+                  <strong>{walletHoldingsPage === 1 && portfolioAnalytics.topThreeShare !== null ? `${portfolioAnalytics.topThreeShare.toFixed(1)}%` : "—"}</strong>
+                  <small>{walletHoldingsPage === 1 ? "Share of total reported wallet value held by the three largest priced assets." : "Return to page 1 to view the largest portfolio positions."}</small>
+                </article>
+                <article className="portfolio-insight-card">
+                  <span className="insight-kicker">MARKET DATA COVERAGE</span>
+                  <strong>{portfolioAnalytics.pricedCount} / {walletHoldings.length}</strong>
+                  <small>Holdings on this page with both a reported USD price and value.</small>
+                </article>
+                <article className="portfolio-insight-card">
+                  <span className="insight-kicker">UNPRICED / INCOMPLETE</span>
+                  <strong>{portfolioAnalytics.unpricedCount}</strong>
+                  <small>Holdings on this page missing a usable USD price or position value.</small>
+                </article>
+              </div>
+              <div className="allocation-panel">
+                <div className="allocation-panel-heading">
+                  <div><strong>Largest asset allocations</strong><small>{portfolioAnalytics.usesWalletTotal ? "Share of CoinGecko-reported total wallet value" : "Share of priced holdings returned on this page"}</small></div>
+                  <span>{walletTotalHoldings} total holdings</span>
+                </div>
+                {walletHoldingsPage !== 1 ? (
+                  <div className="allocation-empty">Allocation ranking is shown on page 1, where CoinGecko returns the largest holdings first.</div>
+                ) : portfolioAnalytics.topFive.length === 0 ? (
+                  <div className="allocation-empty">No priced holdings are available to calculate allocation yet.</div>
+                ) : (
+                  <div className="allocation-list">
+                    {portfolioAnalytics.topFive.map(({holding, value}, index) => {
+                      const total = numeric(walletTotalValueUsd) ?? portfolioAnalytics.topFive.reduce((sum, item) => sum + (item.value ?? 0), 0);
+                      const share = total > 0 ? ((value ?? 0) / total) * 100 : 0;
+                      return (
+                        <div className="allocation-row" key={`${holding.address}-allocation`}>
+                          <div className="allocation-label">
+                            <span>{index + 1}</span>
+                            <TokenAvatar src={holding.image_url} symbol={holding.symbol} name={holding.name} size={25} />
+                            <strong>{holding.name || holding.symbol || "Unknown asset"}</strong>
+                            <small>{holding.symbol ?? "TOKEN"}</small>
+                            <b>{share.toFixed(2)}%</b>
+                          </div>
+                          <div className="allocation-track"><i style={{width: `${Math.min(100, Math.max(0, share))}%`}} /></div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className="portfolio-intelligence-note">
+                Concentration and coverage are descriptive portfolio metrics, not recommendations. Values may be incomplete for unindexed assets; the wallet list is paginated at 100 holdings per page.
+              </div>
+            </div>
+
             <div className="wallet-metrics">
               <article className="wallet-metric-card">
                 <span>PORTFOLIO VALUE</span>
@@ -874,153 +1238,9 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="content-card">
-        <div className="section-heading">
-          <div><div className="eyebrow">DISCOVER</div><h2>Trending Solana pools</h2><p>Top pools returned by CoinGecko Onchain API.</p></div>
-          <button className="refresh" onClick={() => void loadPools()} disabled={loading}>{loading ? "Loading…" : "↻ Refresh data"}</button>
-        </div>
 
-        <div className="filter-panel">
-          <div className="filter-title-row">
-            <div><div className="eyebrow">REFINE RESULTS</div><h3>Market filters</h3></div>
-            <button className="reset-filters" onClick={resetFilters}>Reset filters</button>
-          </div>
-          <div className="filter-grid">
-            <label className="filter-control">
-              <span>MIN. LIQUIDITY</span>
-              <select value={minLiquidity} onChange={(event) => setMinLiquidity(event.target.value)}>
-                <option value="0">Any liquidity</option>
-                <option value="2500">$2.5K+</option>
-                <option value="5000">$5K+</option>
-                <option value="10000">$10K+</option>
-                <option value="50000">$50K+</option>
-                <option value="100000">$100K+</option>
-              </select>
-            </label>
-            <label className="filter-control">
-              <span>MIN. 24H VOLUME</span>
-              <select value={minVolume} onChange={(event) => setMinVolume(event.target.value)}>
-                <option value="0">Any volume</option>
-                <option value="1000">$1K+</option>
-                <option value="5000">$5K+</option>
-                <option value="10000">$10K+</option>
-                <option value="50000">$50K+</option>
-                <option value="100000">$100K+</option>
-              </select>
-            </label>
-            <label className="filter-control">
-              <span>MAX. ABS. 24H CHANGE</span>
-              <select value={maxChange} onChange={(event) => setMaxChange(event.target.value)}>
-                <option value="0">No limit</option>
-                <option value="25">Within ±25%</option>
-                <option value="50">Within ±50%</option>
-                <option value="100">Within ±100%</option>
-                <option value="200">Within ±200%</option>
-              </select>
-            </label>
-            <label className="filter-control">
-              <span>SORT BY</span>
-              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                <option value="volume">24h volume: high to low</option>
-                <option value="liquidity">Liquidity: high to low</option>
-                <option value="change">Largest 24h movement</option>
-              </select>
-            </label>
-          </div>
-          <div className="filter-bottom-row">
-            <label className="risk-toggle">
-              <input type="checkbox" checked={riskOnly} onChange={(event) => setRiskOnly(event.target.checked)} />
-              <span>Show pools with risk flags only</span>
-            </label>
-            <span className="result-count">Showing {filtered.length} of {pools.length} pools</span>
-          </div>
-        </div>
-
-        <div className="toolbar">
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search token name, symbol, mint or pool address…"
-            aria-label="Search Solana tokens and pools"
-          />
-          <span className="result-count">
-            {searching ? "Searching CoinGecko…" : query.trim() ? `${filtered.length} search results` : `${filtered.length} markets`}
-          </span>
-        </div>
-        {error && !query.trim() && <div className="error-box"><b>Market data unavailable</b><span>{error}</span><small>Check your API key and plan access, then refresh.</small></div>}
-        {searchError && <div className="error-box"><b>Search unavailable</b><span>{searchError}</span><small>Try again with a token symbol, token name or mint address.</small></div>}
-        {loading && !query.trim() && <div className="empty">Connecting to CoinGecko…</div>}
-        {searching && <div className="empty">Searching Solana token names, symbols and pool addresses…</div>}
-        {!loading && !searching && !error && !searchError && filtered.length === 0 && <div className="empty">{query.trim() ? "No Solana pools found for this token or address. Try the token symbol, full name or mint address." : "No pools match these filters. Try lowering the thresholds or reset filters."}</div>}
-        {!loading && !error && filtered.length > 0 && (
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>POOL / DEX</th><th>PRICE (USD)</th><th>24H CHANGE</th><th>24H VOLUME</th><th>LIQUIDITY</th><th>RISK SIGNAL</th><th>WATCH</th></tr></thead>
-              <tbody>
-                {filtered.map((pool) => {
-                  const change = numeric(pool.attributes.price_change_percentage?.h24);
-                  const isWatched = watchlist.includes(pool.id);
-                  const risk = assessRisk(pool);
-                  return <tr
-                    key={pool.id}
-                    className="pool-row-clickable"
-                    tabIndex={0}
-                    role="button"
-                    aria-label={`View details for ${pool.attributes.name ?? "Solana pool"}`}
-                    onClick={() => openPoolDetails(pool)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        openPoolDetails(pool);
-                      }
-                    }}
-                  >
-                    <td>
-                      <div className="asset-cell pool-asset-cell">
-                        <div className="token-pair-icons">
-                          <TokenAvatar
-                            src={pool.base_token_image_url}
-                            symbol={pool.base_token_symbol}
-                            name={pool.base_token_name}
-                            size={30}
-                          />
-                          {pool.quote_token_image_url && (
-                            <TokenAvatar
-                              src={pool.quote_token_image_url}
-                              symbol={pool.quote_token_symbol}
-                              name={pool.quote_token_name}
-                              size={25}
-                            />
-                          )}
-                        </div>
-                        <div>
-                          <div className="pool-name">{pool.attributes.name ?? "Unknown pool"}</div>
-                          <div className="pool-address">{pool.attributes.address ? `${pool.attributes.address.slice(0, 7)}…${pool.attributes.address.slice(-5)}` : "Solana DEX pool"}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td>{price(pool.attributes.base_token_price_usd)}</td>
-                    <td className={change !== null && change >= 0 ? "positive" : "negative"}>{change !== null ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%` : "—"}</td>
-                    <td>{money(pool.attributes.volume_usd?.h24)}</td>
-                    <td>{money(pool.attributes.reserve_in_usd)}</td>
-                    <td>
-                      <div className={`risk-badge ${risk.level.toLowerCase()}`}>{risk.level === "HIGH" ? "▲" : risk.level === "MEDIUM" ? "!" : "✓"} {riskLabel(risk.level)}</div>
-                      {risk.level !== "LOW" && <div className="risk-reasons" title={risk.reasons.join(" · ")}>{risk.reasons.join(" · ")}</div>}
-                    </td>
-                    <td><button className={`watch ${isWatched ? "active" : ""}`} onClick={(event) => { event.stopPropagation(); toggleWatch(pool.id); }} disabled={!connected} title={!connected ? "Connect a Solana wallet first" : "Toggle watchlist"}>{isWatched ? "★ Saved" : "☆ Save"}</button></td>
-                  </tr>;
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <div className="risk-disclaimer"><strong>Risk scan is informational only.</strong> Flags are simple market-data heuristics, not a token audit, contract-risk assessment, or guarantee of safety. Low liquidity and sharp price moves can change quickly.</div>
-      </section>
-
-      <section className="watch-panel">
-        <div><div className="eyebrow">PERSONAL SPACE</div><h2>My wallet watchlist</h2><p>{connected ? `Wallet ${walletId.slice(0, 5)}…${walletId.slice(-5)} · saved locally in this browser` : "Connect your Solana wallet to create a wallet-specific watchlist."}</p></div>
-        {connected && watched.length > 0 ? <div className="watch-chips">{watched.map((pool) => <span key={pool.id}>{pool.attributes.name ?? pool.id}</span>)}</div> : <div className="watch-empty">{connected ? "Save a pool above to add it here." : "Wallet not connected"}</div>}
-      </section>
+        </>
+      )}
 
       <footer><span>Solana Token Radar</span><span>Market data by CoinGecko · For research and information only, not financial advice.</span></footer>
       {selectedHolding && (
