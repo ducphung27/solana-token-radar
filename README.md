@@ -66,14 +66,23 @@ The app does not request seed phrases or private keys. It does not request walle
 
 Wallet balances are paginated at up to 100 holdings per page. Coverage and incomplete-data counts are scoped to the current page. Top-three concentration and largest allocations are shown on page 1, where the highest-value holdings are returned first. Metrics may be incomplete for unindexed assets.
 
+## Trending pools and pagination
+
+The Market tab uses CoinGecko's Trending Pools by Network endpoint:
+`/onchain/networks/solana/trending_pools`.
+
+The default trend window is 24 hours. Users can switch to 5 minutes, 1 hour, 6 hours, or 24 hours. The endpoint returns liquidity pools ranked as trending by CoinGecko for the selected duration. It does not return a deduplicated token ranking: the same token may appear in multiple pools, and each row represents a base/quote liquidity pool.
+
+Each API page returns up to 20 pools. The numbered page controls request the chosen page directly from CoinGecko, rather than splitting the first page in the browser. CoinGecko documents pagination beyond page 10 for Analyst plans and above. The endpoint does not expose a fixed total-page count, so the UI uses previous/next navigation and a rolling page-number window. Search results continue to use the separate Search Pools endpoint.
+
 ## Market insights methodology
 
-- Highest 24h volume: the largest reported 24h volume among currently loaded pools.
+- Highest 24h volume: the largest reported 24h volume among the currently loaded trending pools.
 - Volume / liquidity: 24h volume divided by reported pool liquidity, for pools with at least $10,000 liquidity. This is a descriptive comparison, not slippage, net capital flow, or an execution estimate.
-- Largest 24h move: largest absolute reported 24h price change among currently loaded pools.
+- Largest 24h move: largest absolute reported 24h price change among currently loaded trending pools.
 - Liquidity watch: identifies a loaded pool with reported liquidity below $10,000 and 24h volume of at least $10,000.
 
-The Top Solana DEX Pools view calls CoinGecko `/onchain/networks/solana/pools` with `sort=h24_tx_count_desc` and `include=base_token,quote_token,dex`. Each API page returns up to 20 pools; the page selector requests the selected page from CoinGecko rather than slicing the first page in the browser. CoinGecko documents pagination beyond page 10 for paid plans (Analyst or above). The UI shows a rolling set of page numbers because the endpoint documentation does not provide a fixed total-page count. The existing sort selector reorders only the currently loaded API page. Search results use the separate Search Pools endpoint.\n\nMarket Insights and headline totals therefore describe only the currently loaded pool page, not the complete Solana market.
+Market Insights and headline totals describe only the currently loaded trending-pool page and selected duration, not the complete Solana market.
 
 ## Risk signals and limitations
 
