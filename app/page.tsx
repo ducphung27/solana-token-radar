@@ -281,6 +281,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<"market" | "portfolio">("market");
   const [pools, setPools] = useState<Pool[]>([]);
   const [poolPage, setPoolPage] = useState(1);
+  const [trendingDuration, setTrendingDuration] = useState<"5m" | "1h" | "6h" | "24h">("24h");
   const [lastMarketUpdated, setLastMarketUpdated] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -331,7 +332,7 @@ export default function Home() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/pools?page=${poolPage}`, { cache: "no-store" });
+      const response = await fetch(`/api/pools?page=${poolPage}&duration=${trendingDuration}`, { cache: "no-store" });
       const payload: ApiPayload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Unable to load market data");
       setPools(payload.data ?? []);
@@ -341,7 +342,7 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, [poolPage]);
+  }, [poolPage, trendingDuration]);
 
   useEffect(() => { void loadPools(); }, [loadPools]);
 
@@ -824,9 +825,26 @@ export default function Home() {
         <div className="insight-scope">Scope: {pools.length} loaded pools from CoinGecko Onchain API. This is not a complete scan of every Solana pool.</div>
       </section>
       <section className="content-card">
-        <div className="section-heading">
-          <div><div className="eyebrow">DISCOVER</div><h2>Top Solana DEX pools</h2><p>Top pools by 24h transaction count. Each row represents a liquidity pool, not a unique token.</p></div>
-          <button className="refresh" onClick={() => void loadPools()} disabled={loading}>{loading ? "Loading…" : "↻ Refresh data"}</button>
+        <div className="section-heading trending-section-heading">
+          <div><div className="eyebrow">DISCOVER</div><h2>Trending Solana Pools</h2><p>Liquidity pools currently trending on Solana, ranked by CoinGecko for the selected time window. Each row is a pool, not a unique token.</p></div>
+          <div className="trending-header-controls">
+            <label className="trending-duration-control">
+              <span>TREND WINDOW</span>
+              <select
+                value={trendingDuration}
+                onChange={(event) => {
+                  setPoolPage(1);
+                  setTrendingDuration(event.target.value as "5m" | "1h" | "6h" | "24h");
+                }}
+              >
+                <option value="5m">Last 5 minutes</option>
+                <option value="1h">Last 1 hour</option>
+                <option value="6h">Last 6 hours</option>
+                <option value="24h">Last 24 hours</option>
+              </select>
+            </label>
+            <button className="refresh" onClick={() => void loadPools()} disabled={loading}>{loading ? "Loading…" : "↻ Refresh data"}</button>
+          </div>
         </div>
 
         <div className="filter-panel">
@@ -881,7 +899,7 @@ export default function Home() {
               <input type="checkbox" checked={riskOnly} onChange={(event) => setRiskOnly(event.target.checked)} />
               <span>Show pools with risk flags only</span>
             </label>
-            <span className="result-count">Showing {filtered.length} of {pools.length} pools · Page {poolPage}</span>
+            <span className="result-count">Showing {filtered.length} of {pools.length} pools · Page {poolPage} · {trendingDuration}</span>
           </div>
         </div>
 
@@ -967,7 +985,7 @@ export default function Home() {
           <div className="pool-pagination">
             <div className="pool-pagination-summary">
               <strong>Page {poolPage}</strong>
-              <span>{pools.length} pools loaded · up to 20 pools per API page</span>
+              <span>{pools.length} trending pools loaded · up to 20 per API page</span>
             </div>
             <div className="pool-page-controls" aria-label="Pool result pages">
               <button
