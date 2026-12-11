@@ -11,7 +11,7 @@ type TokenMetadata = {
 type IncludedResource = {
   id?: string;
   type?: string;
-  attributes?: TokenMetadata;
+  attributes?: TokenMetadata & { name?: string | null };
 };
 
 export async function GET(request: Request) {
@@ -55,9 +55,16 @@ export async function GET(request: Request) {
     const payload = await response.json();
     const included: IncludedResource[] = Array.isArray(payload?.included) ? payload.included : [];
     const tokenById = new Map<string, TokenMetadata>();
+    const dexNameById = new Map<string, string>();
 
     for (const resource of included) {
-      if (resource.id) {
+      if (!resource.id) continue;
+
+      if (resource.type === "dex" && resource.attributes?.name) {
+        dexNameById.set(resource.id, resource.attributes.name);
+      }
+
+      if (resource.type === "token") {
         tokenById.set(resource.id, {
           image_url: resource.attributes?.image_url ?? null,
           name: resource.attributes?.name ?? null,
@@ -72,16 +79,19 @@ export async function GET(request: Request) {
           relationships?: {
             base_token?: { data?: { id?: string } };
             quote_token?: { data?: { id?: string } };
+            dex?: { data?: { id?: string } };
           };
           attributes?: Record<string, unknown>;
         }) => {
           const baseId = pool.relationships?.base_token?.data?.id;
           const quoteId = pool.relationships?.quote_token?.data?.id;
+          const dexId = pool.relationships?.dex?.data?.id;
           const baseToken = baseId ? tokenById.get(baseId) : undefined;
           const quoteToken = quoteId ? tokenById.get(quoteId) : undefined;
 
           return {
             ...pool,
+            dex_name: dexId ? dexNameById.get(dexId) ?? null : null,
             base_token_image_url: baseToken?.image_url ?? null,
             quote_token_image_url: quoteToken?.image_url ?? null,
             base_token_name: baseToken?.name ?? null,
