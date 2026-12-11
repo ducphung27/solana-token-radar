@@ -192,6 +192,7 @@ const assessRisk = (pool: Pool): RiskAssessment => {
 const riskLabel = (level: RiskLevel) => {
   if (level === "HIGH") return "High signal";
   if (level === "MEDIUM") return "Caution";
+  if (level === "UNKNOWN") return "Unknown";
   return "No flag";
 };
 
@@ -481,7 +482,7 @@ export default function Home() {
       if (minLiq > 0 && (liquidity === null || liquidity < minLiq)) return false;
       if (minVol > 0 && (volume === null || volume < minVol)) return false;
       if (maxAbsChange > 0 && (change === null || Math.abs(change) > maxAbsChange)) return false;
-      if (riskOnly && risk.level === "LOW") return false;
+      if (riskOnly && (risk.level === "LOW" || risk.level === "UNKNOWN")) return false;
       return true;
     });
 
