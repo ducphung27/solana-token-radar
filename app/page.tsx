@@ -18,6 +18,7 @@ type Pool = {
   attributes: {
     name?: string;
     address?: string;
+    pool_created_at?: string;
     base_token_price_usd?: string;
     volume_usd?: { h24?: string };
     reserve_in_usd?: string;
@@ -189,6 +190,18 @@ const assessRisk = (pool: Pool): RiskAssessment => {
   return { level: "LOW", reasons: ["No signal crossed the current thresholds"] };
 };
 
+const timeAgo = (value?: string) => {
+  if (!value) return "Age unavailable";
+  const createdAt = new Date(value).getTime();
+  if (!Number.isFinite(createdAt)) return "Age unavailable";
+  const minutes = Math.max(0, Math.floor((Date.now() - createdAt) / 60_000));
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+};
+
 const riskLabel = (level: RiskLevel) => {
   if (level === "HIGH") return "High signal";
   if (level === "MEDIUM") return "Caution";
@@ -280,6 +293,14 @@ export default function Home() {
   const { publicKey, connected } = useWallet();
   const [activeTab, setActiveTab] = useState<"market" | "portfolio">("market");
   const [pools, setPools] = useState<Pool[]>([]);
+  const [marketFeed, setMarketFeed] = useState<"trending" | "new">("trending");
+  const [newPools, setNewPools] = useState<Pool[]>([]);
+  const [newPoolPage, setNewPoolPage] = useState(1);
+  const [newPoolsLoading, setNewPoolsLoading] = useState(false);
+  const [newPoolsError, setNewPoolsError] = useState("");
+  const [newPoolMinLiquidity, setNewPoolMinLiquidity] = useState("0");
+  const [newPoolMinVolume, setNewPoolMinVolume] = useState("0");
+  const [lastNewPoolsUpdated, setLastNewPoolsUpdated] = useState<Date | null>(null);
   const [poolPage, setPoolPage] = useState(1);
   const [trendingDuration, setTrendingDuration] = useState<"5m" | "1h" | "6h" | "24h">("24h");
   const [lastMarketUpdated, setLastMarketUpdated] = useState<Date | null>(null);
@@ -345,6 +366,26 @@ export default function Home() {
   }, [poolPage, trendingDuration]);
 
   useEffect(() => { void loadPools(); }, [loadPools]);
+
+  const loadNewPools = useCallback(async () => {
+    setNewPoolsLoading(true);
+    setNewPoolsError("");
+    try {
+      const response = await fetch(`/api/new-pools?page=${newPoolPage}`, { cache: "no-store" });
+      const payload: ApiPayload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Unable to load new Solana pools.");
+      setNewPools(payload.data ?? []);
+      setLastNewPoolsUpdated(new Date());
+    } catch (err) {
+      setNewPoolsError(err instanceof Error ? err.message : "Unexpected error while loading new pools.");
+    } finally {
+      setNewPoolsLoading(false);
+    }
+  }, [newPoolPage]);
+
+  useEffect(() => {
+    if (marketFeed === "new") void loadNewPools();
+  }, [marketFeed, loadNewPools]);
 
   // Search token names, symbols, mint addresses and pool addresses against CoinGecko.
   // Debouncing prevents one API request per keystroke.
@@ -503,6 +544,28 @@ export default function Home() {
       return bVolume - aVolume;
     });
   }, [pools, searchPools, query, minLiquidity, minVolume, maxChange, sortBy, riskOnly]);
+
+  const filteredNewPools = useMemo(() => {
+    const minLiq = Number(newPoolMinLiquidity);
+    const minVol = Number(newPoolMinVolume);
+    return newPools.filter((pool) => {
+      const liquidity = numeric(pool.attributes.reserve_in_usd);
+      const volume = numeric(pool.attributes.volume_usd?.h24);
+      if (minLiq > 0 && (liquidity === null || liquidity < minLiq)) return false;
+      if (minVol > 0 && (volume === null || volume < minVol)) return false;
+      return true;
+    });
+  }, [newPools, newPoolMinLiquidity, newPoolMinVolume]);
+
+  const newPoolPageNumbers = useMemo(() => {
+    const first = newPoolPage <= 3 ? 1 : newPoolPage - 2;
+    return Array.from({ length: 5 }, (_, index) => first + index);
+  }, [newPoolPage]);
+
+  const resetNewPoolFilters = () => {
+    setNewPoolMinLiquidity("0");
+    setNewPoolMinVolume("0");
+  };
 
   const resetFilters = () => {
     setQuery("");
@@ -757,6 +820,28 @@ export default function Home() {
         <article className="stat-card"><span>MY WATCHLIST</span><strong>{connected ? watchlist.length : "—"}</strong><small>{connected ? "Saved for this wallet" : "Connect wallet to save"}</small></article>
       </section>
 
+      <section className="market-feed-switcher" aria-label="Market discovery feeds">
+        <button
+          type="button"
+          className={`market-feed-tab ${marketFeed === "trending" ? "active" : ""}`}
+          aria-pressed={marketFeed === "trending"}
+          onClick={() => setMarketFeed("trending")}
+        >
+          <strong>Trending Pools</strong>
+          <span>Currently active markets</span>
+        </button>
+        <button
+          type="button"
+          className={`market-feed-tab ${marketFeed === "new" ? "active" : ""}`}
+          aria-pressed={marketFeed === "new"}
+          onClick={() => setMarketFeed("new")}
+        >
+          <strong>New Pools</strong>
+          <span>Recently created · 48h</span>
+        </button>
+      </section>
+
+      {marketFeed === "trending" && <>
       <section className="risk-overview">
         <div className="risk-overview-copy">
           <div className="eyebrow">MARKET RISK SCAN</div>
@@ -826,7 +911,9 @@ export default function Home() {
         )}
         <div className="insight-scope">Scope: {pools.length} loaded pools from CoinGecko Onchain API. This is not a complete scan of every Solana pool.</div>
       </section>
-      <section className="content-card">
+      </>}
+
+      {marketFeed === "trending" && <section className="content-card">
         <div className="section-heading trending-section-heading">
           <div><div className="eyebrow">DISCOVER</div><h2>Trending Solana Pools</h2><p>Liquidity pools currently trending on Solana, ranked by CoinGecko for the selected time window. Each row is a pool, not a unique token.</p></div>
           <div className="trending-header-controls">
@@ -1027,7 +1114,142 @@ export default function Home() {
           <div className="empty">No pools were returned for page {poolPage}. Go back to a previous page to continue browsing.</div>
         )}
         <div className="risk-disclaimer"><strong>Risk scan is informational only.</strong> Flags are simple market-data heuristics, not a token audit, contract-risk assessment, or guarantee of safety. Low liquidity and sharp price moves can change quickly.</div>
-      </section>
+      </section>}
+
+      {marketFeed === "new" && (
+        <section className="content-card new-pools-panel">
+          <div className="section-heading trending-section-heading">
+            <div>
+              <div className="eyebrow">NEW POOL DISCOVERY</div>
+              <h2>Recently created Solana pools</h2>
+              <p>Explore liquidity pools created in the last 48 hours. Newness is a discovery signal, not proof of quality or safety.</p>
+            </div>
+            <div className="trending-header-controls">
+              <div className="insight-updated">
+                <span className="live-dot" />
+                {lastNewPoolsUpdated ? `Updated ${lastNewPoolsUpdated.toLocaleTimeString()}` : "Waiting for new-pool data"}
+              </div>
+              <button className="refresh" onClick={() => void loadNewPools()} disabled={newPoolsLoading}>
+                {newPoolsLoading ? "Loading…" : "↻ Refresh new pools"}
+              </button>
+            </div>
+          </div>
+
+          <div className="new-pool-context">
+            <div><strong>48-hour discovery window</strong><span>CoinGecko's New Pools endpoint returns pools created in the past 48 hours.</span></div>
+            <div><strong>{newPools.length}</strong><span>New pools returned on page {newPoolPage}, up to 20 per page.</span></div>
+            <div><strong>{filteredNewPools.length}</strong><span>Match the current liquidity and volume filters on this page.</span></div>
+          </div>
+
+          <div className="filter-panel">
+            <div className="filter-title-row">
+              <div><div className="eyebrow">QUALITY CONTEXT</div><h3>Narrow the discovery feed</h3></div>
+              <button className="reset-filters" onClick={resetNewPoolFilters}>Reset filters</button>
+            </div>
+            <div className="filter-grid new-pool-filter-grid">
+              <label className="filter-control">
+                <span>MIN. LIQUIDITY</span>
+                <select value={newPoolMinLiquidity} onChange={(event) => setNewPoolMinLiquidity(event.target.value)}>
+                  <option value="0">Any liquidity</option>
+                  <option value="2500">$2.5K+</option>
+                  <option value="5000">$5K+</option>
+                  <option value="10000">$10K+</option>
+                  <option value="50000">$50K+</option>
+                  <option value="100000">$100K+</option>
+                </select>
+              </label>
+              <label className="filter-control">
+                <span>MIN. 24H VOLUME</span>
+                <select value={newPoolMinVolume} onChange={(event) => setNewPoolMinVolume(event.target.value)}>
+                  <option value="0">Any volume</option>
+                  <option value="1000">$1K+</option>
+                  <option value="5000">$5K+</option>
+                  <option value="10000">$10K+</option>
+                  <option value="50000">$50K+</option>
+                  <option value="100000">$100K+</option>
+                </select>
+              </label>
+              <div className="new-pool-filter-note">Filters apply to the pools loaded on the current API page. They do not silently fetch the entire Solana market.</div>
+            </div>
+          </div>
+
+          {newPoolsError && <div className="error-box"><b>New pool feed unavailable</b><span>{newPoolsError}</span><small>Check the CoinGecko API plan and refresh.</small></div>}
+          {newPoolsLoading && <div className="empty">Loading recently created Solana pools…</div>}
+          {!newPoolsLoading && !newPoolsError && filteredNewPools.length === 0 && (
+            <div className="empty">{newPools.length === 0 ? "No new pools were returned for this page." : "No pools on this page match these filters. Lower the thresholds or reset filters."}</div>
+          )}
+          {!newPoolsLoading && !newPoolsError && filteredNewPools.length > 0 && (
+            <div className="table-wrap">
+              <table className="new-pools-table">
+                <thead><tr><th>POOL / DEX</th><th>POOL AGE</th><th>PRICE (USD)</th><th>24H CHANGE</th><th>24H VOLUME</th><th>LIQUIDITY</th><th>MARKET SIGNAL</th></tr></thead>
+                <tbody>
+                  {filteredNewPools.map((pool) => {
+                    const change = numeric(pool.attributes.price_change_percentage?.h24);
+                    const risk = assessRisk(pool);
+                    return (
+                      <tr
+                        key={pool.id}
+                        className="pool-row-clickable"
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`View details for new pool ${pool.attributes.name ?? "Solana pool"}`}
+                        onClick={() => openPoolDetails(pool)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            openPoolDetails(pool);
+                          }
+                        }}
+                      >
+                        <td>
+                          <div className="asset-cell pool-asset-cell">
+                            <div className="token-pair-icons">
+                              <TokenAvatar src={pool.base_token_image_url} symbol={pool.base_token_symbol} name={pool.base_token_name} size={30} />
+                              {pool.quote_token_image_url && <TokenAvatar src={pool.quote_token_image_url} symbol={pool.quote_token_symbol} name={pool.quote_token_name} size={25} />}
+                            </div>
+                            <div>
+                              <div className="pool-name">{pool.attributes.name ?? "Unknown pool"}</div>
+                              <div className="pool-address">{pool.dex_name ?? "Solana DEX"} · {pool.attributes.address ? `${pool.attributes.address.slice(0, 7)}…${pool.attributes.address.slice(-5)}` : "Pool address unavailable"}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td><strong className="pool-age">{timeAgo(pool.attributes.pool_created_at)}</strong><div className="pool-address">{pool.attributes.pool_created_at ? new Date(pool.attributes.pool_created_at).toLocaleString() : "Creation time unavailable"}</div></td>
+                        <td>{price(pool.attributes.base_token_price_usd)}</td>
+                        <td className={change !== null && change >= 0 ? "positive" : change !== null ? "negative" : "muted-value"}>{change !== null ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%` : "—"}</td>
+                        <td>{money(pool.attributes.volume_usd?.h24)}</td>
+                        <td>{money(pool.attributes.reserve_in_usd)}</td>
+                        <td>
+                          <div className={`risk-badge ${risk.level.toLowerCase()}`}>{risk.level === "HIGH" ? "▲" : risk.level === "MEDIUM" ? "!" : risk.level === "UNKNOWN" ? "?" : "✓"} {risk.level === "LOW" ? "No flag" : risk.level === "UNKNOWN" ? "Unknown" : risk.level === "HIGH" ? "High signal" : "Caution"}</div>
+                          {risk.level !== "LOW" && <div className="risk-reasons">{risk.reasons.join(" · ")}</div>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="pool-pagination">
+            <div className="pool-pagination-summary">
+              <strong>New pools · Page {newPoolPage}</strong>
+              <span>{newPools.length} returned · 20 maximum per API page · newest first</span>
+            </div>
+            <div className="pool-page-controls" aria-label="New pool result pages">
+              <button type="button" className="pool-page-arrow" disabled={newPoolsLoading || newPoolPage <= 1} onClick={() => setNewPoolPage((current) => Math.max(1, current - 1))} aria-label="Previous new pools page">‹</button>
+              {newPoolPage > 3 && <>
+                <button type="button" className="pool-page-number" disabled={newPoolsLoading} onClick={() => setNewPoolPage(1)}>1</button>
+                <span className="pool-page-ellipsis">…</span>
+              </>}
+              {newPoolPageNumbers.map((pageNumber) => (
+                <button key={pageNumber} type="button" className={`pool-page-number ${newPoolPage === pageNumber ? "active" : ""}`} aria-current={newPoolPage === pageNumber ? "page" : undefined} disabled={newPoolsLoading} onClick={() => setNewPoolPage(pageNumber)}>{pageNumber}</button>
+              ))}
+              <button type="button" className="pool-page-arrow" disabled={newPoolsLoading || newPools.length < 20} onClick={() => setNewPoolPage((current) => current + 1)} aria-label="Next new pools page" title={newPools.length < 20 ? "No more results reported on this page" : "Next page"}>›</button>
+            </div>
+          </div>
+          <div className="risk-disclaimer"><strong>Discovery is not a safety endorsement.</strong> New-pool age, liquidity, volume and market signals are informational only. They are not a contract audit, honeypot check, or guarantee that a token is safe or unsafe.</div>
+        </section>
+      )}
 
       <section className="watch-panel">
         <div><div className="eyebrow">PERSONAL SPACE</div><h2>My wallet watchlist</h2><p>{connected ? `Wallet ${walletId.slice(0, 5)}…${walletId.slice(-5)} · saved locally in this browser` : "Connect your Solana wallet to create a wallet-specific watchlist."}</p></div>
