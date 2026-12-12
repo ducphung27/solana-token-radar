@@ -128,13 +128,22 @@ export async function POST(request: NextRequest) {
       price_change_24h: numeric(attributes.price_change_percentage?.h24),
     };
 
-    await put(pathname, JSON.stringify(snapshot), {
-      access: "private",
-      addRandomSuffix: false,
-      allowOverwrite: false,
-      contentType: "application/json",
-      cacheControlMaxAge: 60,
-    });
+    try {
+      await put(pathname, JSON.stringify(snapshot), {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        contentType: "application/json",
+        cacheControlMaxAge: 60,
+      });
+    } catch (writeError) {
+      // Concurrent visitors may race to write the same 15-minute bucket.
+      const savedByAnotherRequest = await readSnapshot(pathname);
+      if (savedByAnotherRequest) {
+        return NextResponse.json({ snapshot: savedByAnotherRequest, stored: false, reason: "concurrent-snapshot" });
+      }
+      throw writeError;
+    }
 
     return NextResponse.json({ snapshot, stored: true });
   } catch (error) {
