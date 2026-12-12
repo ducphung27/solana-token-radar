@@ -222,3 +222,53 @@
 .new-pools-table td{white-space:nowrap}
 .new-pools-table td:first-child{white-space:normal;min-width:220px}
 @media(max-width:760px){.market-feed-switcher{gap:5px}.market-feed-tab{padding:10px}.market-feed-tab strong{font-size:10px}.market-feed-tab span{font-size:8px}.new-pool-context{grid-template-columns:1fr}.new-pool-filter-grid{grid-template-columns:1fr}.new-pool-filter-note{min-height:50px}}
+
+/* Pool lifecycle tracking and observation history */
+.pool-modal-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.lifecycle-track-button{min-height:36px;padding:0 13px;border:1px solid #466a58;border-radius:8px;background:#13251e;color:#bce7c5;font:10px 'DM Mono';cursor:pointer;white-space:nowrap}
+.lifecycle-track-button:hover:not(:disabled){border-color:#8abf96;background:#1a3327}
+.lifecycle-track-button.active{border-color:#5f8b6d;background:#1b3428;color:#b9edc7}
+.lifecycle-track-button:disabled{opacity:.55;cursor:wait}
+.lifecycle-card{margin-top:16px;padding:18px;border:1px solid #2d4650;border-radius:12px;background:linear-gradient(145deg,#0e1b24,#0a121c)}
+.lifecycle-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.lifecycle-heading h3{margin:4px 0 5px;color:#e7f0f4;font-size:16px}
+.lifecycle-heading p{margin:0;color:#8598a8;font-size:9px;line-height:1.6}
+.lifecycle-snapshot-count{padding:6px 9px;border:1px solid #314b4b;border-radius:7px;color:#a7d8ba;font:9px 'DM Mono';white-space:nowrap}
+.lifecycle-metric-tabs{display:flex;gap:5px;margin:15px 0 12px;padding:4px;width:max-content;max-width:100%;border:1px solid #293d49;border-radius:8px;background:#0a141d}
+.lifecycle-metric-tabs button{padding:7px 10px;border:0;border-radius:5px;background:transparent;color:#8da1b2;font:9px 'DM Mono';cursor:pointer}
+.lifecycle-metric-tabs button.active{background:#20372e;color:#bde7c8}
+.lifecycle-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:14px}
+.lifecycle-stats>div{min-width:0;padding:11px 12px;border:1px solid #263b47;border-radius:8px;background:#0a151e}
+.lifecycle-stats span{display:block;color:#8295a6;font:8px 'DM Mono';letter-spacing:.6px}
+.lifecycle-stats strong{display:block;margin-top:7px;color:#e1edf1;font:600 15px 'DM Mono';overflow-wrap:anywhere}
+.lifecycle-chart{padding:12px 12px 8px;border:1px solid #253b47;border-radius:9px;background:#09131c}
+.lifecycle-chart svg{display:block;width:100%;height:auto;overflow:visible}
+.lifecycle-empty{display:grid;place-items:center;min-height:112px;padding:18px;border:1px dashed #314653;border-radius:9px;color:#91a4b3;font-size:10px;text-align:center;line-height:1.6}
+.lifecycle-empty.lifecycle-error{color:#f0a4a4}
+.lifecycle-footnote{margin-top:12px;color:#718696;font-size:8px;line-height:1.65}
+.lifecycle-not-tracked{display:flex;flex-direction:column;gap:6px;margin-top:16px;padding:15px;border:1px dashed #38504b;border-radius:10px;background:#0c191b}
+.lifecycle-not-tracked strong{color:#c4e4ce;font-size:11px}
+.lifecycle-not-tracked span{color:#879d9e;font-size:9px;line-height:1.6}
+.lifecycle-message{margin-top:9px;padding:9px 11px;border:1px solid #314a45;border-radius:8px;background:#0d1b1a;color:#b2d8c1;font-size:9px;line-height:1.5}
+.lifecycle-watchlist{margin:14px 0 16px;padding:14px;border:1px solid #2c4447;border-radius:10px;background:#0b171c}
+.lifecycle-watchlist-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lifecycle-watchlist-heading strong{display:block;margin-top:4px;color:#d5e8e1;font-size:12px}
+.lifecycle-watchlist-heading>span{color:#8ca49c;font:8px 'DM Mono';text-align:right}
+.lifecycle-watchlist>p{margin:10px 0 0;color:#849a97;font-size:9px;line-height:1.6}
+.lifecycle-watchlist-items{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.lifecycle-watchlist-item{display:flex;align-items:center;gap:8px;max-width:100%;padding:7px 8px;border:1px solid #2b4142;border-radius:7px;background:#101f24}
+.lifecycle-watchlist-item span{max-width:170px;overflow:hidden;color:#d1e0dc;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.lifecycle-watchlist-item small{color:#78938c;font:8px 'DM Mono';white-space:nowrap}
+.lifecycle-watchlist-item button{width:20px;height:20px;border:0;border-radius:5px;background:#213234;color:#b1c5bf;font-size:15px;cursor:pointer}
+.lifecycle-watchlist-note{display:block;margin-top:10px;color:#718984;font-size:8px;line-height:1.6}
+@media(max-width:760px){
+  .pool-modal-actions{gap:5px}
+  .lifecycle-track-button{padding:0 8px;font-size:8px}
+  .lifecycle-stats{grid-template-columns:1fr 1fr}
+  .lifecycle-stats>div:last-child{grid-column:1/-1}
+  .lifecycle-heading{flex-direction:column}
+  .lifecycle-watchlist-heading{align-items:flex-start;flex-direction:column}
+  .lifecycle-watchlist-heading>span{text-align:left}
+  .lifecycle-watchlist-item{width:100%}
+  .lifecycle-watchlist-item span{flex:1}
+}
