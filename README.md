@@ -24,6 +24,28 @@ The goal is to connect a user's public Solana wallet holdings with the market co
 - Clickable wallet holdings with token details and related top pools.
 - Browser-local watchlist associated with the connected wallet address.
 
+## Built during the Long Tail hackathon (1–15 Dec 2026)
+
+Solana Token Radar started as a wallet-aware Solana market dashboard. The following two clearly separate product features were implemented during the hackathon window, beginning 1 Dec 2026:
+
+### 1. New Pools discovery
+
+- Added a dedicated New Pools view powered by CoinGecko's Solana `new_pools` endpoint.
+- Shows newly created pools from the endpoint's 48-hour discovery window, with pool age, DEX and token metadata, reported price, 24h price change, volume and reserve liquidity.
+- Added server-side pagination and user filters for minimum liquidity and minimum reported 24h volume.
+- Lets users open a pool's detail view and inspect available OHLCV history.
+- The view makes clear that a newly created pool is not necessarily a good-quality or safe pool; risk indicators are informational market-data heuristics only.
+
+### 2. Pool Lifecycle Tracker
+
+- Added a user-selected tracker for up to 10 pools, launched from a pool detail view.
+- Records a first observation when tracking starts, then checks tracked pools every 15 minutes while the visitor keeps the Market → New Pools workspace open.
+- Persists timestamped observations in a private Vercel Blob store through a server-side API route. API credentials and the Blob write token remain server-side.
+- Charts observed liquidity, reported rolling 24h volume and base-token USD price over time.
+- History starts only after tracking begins. Collection pauses when the tab is closed or the visitor leaves the New Pools workspace; it is not a background monitoring service.
+
+These are the hackathon-period additions. The Trending Pools workspace, wallet portfolio, and their supporting views form the earlier product baseline.
+
 ## Requirements and setup
 
 - Node.js 20 or later.
@@ -51,7 +73,7 @@ CoinGecko Onchain API is the core source of market and wallet data:
 
 The server-side routes keep the API key out of the browser. Responses are shown with explicit unavailable / incomplete states when CoinGecko does not return enough information. Market Insights are calculated only from the pool records currently loaded by the app, not from every Solana pool.
 
-Attribute CoinGecko wherever its data is displayed in the interface and demo.
+Attribute CoinGecko wherever its data is displayed in the interface and demo. The public app displays the required credit, **“Data provided by CoinGecko”**, linked to [https://www.coingecko.com/en/api](https://www.coingecko.com/en/api).
 
 ## How Solana is used
 
@@ -117,7 +139,7 @@ For wallet holdings, signals use reported token liquidity and 24h price movement
 
 ## Data attribution and demo checklist
 
-- Attribute CoinGecko where market or wallet data is shown.
+- Display the prominent credit **“Data provided by CoinGecko”** with a hyperlink to [https://www.coingecko.com/en/api](https://www.coingecko.com/en/api) wherever CoinGecko data is shown publicly.
 - Include 2–4 screenshots or GIFs of the working app in the final submission materials.
 - Record a public demo video of no more than 3 minutes.
 - Never include a real API key in the repository, screenshots, or video.
