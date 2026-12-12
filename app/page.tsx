@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+import PoolLifecycleChart, { type PoolHistorySnapshot } from "../components/PoolLifecycleChart";
 
 type Pool = {
   id: string;
@@ -27,6 +28,8 @@ type Pool = {
 };
 
 type ApiPayload = { data?: Pool[]; error?: string; detail?: string };
+type TrackedPool = { address: string; name: string; tracked_at: string };
+type PoolHistoryPayload = { snapshots?: PoolHistorySnapshot[]; error?: string };
 type PoolDetailPayload = {
   data?: Pool & { attributes: Pool["attributes"] & Record<string, unknown> };
   chart?: number[][];
@@ -301,6 +304,13 @@ export default function Home() {
   const [newPoolMinLiquidity, setNewPoolMinLiquidity] = useState("0");
   const [newPoolMinVolume, setNewPoolMinVolume] = useState("0");
   const [lastNewPoolsUpdated, setLastNewPoolsUpdated] = useState<Date | null>(null);
+  const [trackedPools, setTrackedPools] = useState<TrackedPool[]>([]);
+  const [trackedPoolsReady, setTrackedPoolsReady] = useState(false);
+  const [poolHistory, setPoolHistory] = useState<PoolHistorySnapshot[]>([]);
+  const [poolHistoryLoading, setPoolHistoryLoading] = useState(false);
+  const [poolHistoryError, setPoolHistoryError] = useState("");
+  const [poolTrackingBusy, setPoolTrackingBusy] = useState(false);
+  const [poolTrackingMessage, setPoolTrackingMessage] = useState("");
   const [poolPage, setPoolPage] = useState(1);
   const [trendingDuration, setTrendingDuration] = useState<"5m" | "1h" | "6h" | "24h">("24h");
   const [lastMarketUpdated, setLastMarketUpdated] = useState<Date | null>(null);
@@ -349,6 +359,28 @@ export default function Home() {
     }
   }, [walletId]);
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("str-pool-lifecycle-tracker-v1");
+      const parsed = saved ? JSON.parse(saved) : [];
+      if (Array.isArray(parsed)) {
+        setTrackedPools(parsed.filter((item): item is TrackedPool =>
+          item && typeof item.address === "string" && typeof item.name === "string"
+        ).slice(0, 10));
+      }
+    } catch {
+      setTrackedPools([]);
+    } finally {
+      setTrackedPoolsReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (trackedPoolsReady) {
+      localStorage.setItem("str-pool-lifecycle-tracker-v1", JSON.stringify(trackedPools));
+    }
+  }, [trackedPools, trackedPoolsReady]);
+
   const loadPools = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -366,6 +398,33 @@ export default function Home() {
   }, [poolPage, trendingDuration]);
 
   useEffect(() => { void loadPools(); }, [loadPools]);
+
+  const capturePoolSnapshot = useCallback(async (address: string) => {
+    const response = await fetch("/api/pool-history", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address }),
+      cache: "no-store",
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Unable to record pool snapshot.");
+    return payload.snapshot as PoolHistorySnapshot;
+  }, []);
+
+  const loadPoolHistory = useCallback(async (address: string) => {
+    setPoolHistoryLoading(true);
+    setPoolHistoryError("");
+    try {
+      const response = await fetch(`/api/pool-history?address=${encodeURIComponent(address)}`, { cache: "no-store" });
+      const payload: PoolHistoryPayload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Unable to load pool history.");
+      setPoolHistory(payload.snapshots ?? []);
+    } catch (err) {
+      setPoolHistoryError(err instanceof Error ? err.message : "Unable to load pool history.");
+    } finally {
+      setPoolHistoryLoading(false);
+    }
+  }, []);
 
   const loadNewPools = useCallback(async () => {
     setNewPoolsLoading(true);
@@ -386,6 +445,37 @@ export default function Home() {
   useEffect(() => {
     if (marketFeed === "new") void loadNewPools();
   }, [marketFeed, loadNewPools]);
+
+  const selectedPoolTracked = Boolean(selectedPool?.attributes.address && trackedPools.some((pool) => pool.address === selectedPool.attributes.address));
+
+  useEffect(() => {
+    const address = selectedPool?.attributes.address;
+    if (!address || !selectedPoolTracked) {
+      setPoolHistory([]);
+      setPoolHistoryError("");
+      setPoolHistoryLoading(false);
+      return;
+    }
+    void loadPoolHistory(address);
+  }, [selectedPool?.attributes.address, selectedPoolTracked, loadPoolHistory]);
+
+  useEffect(() => {
+    if (!trackedPoolsReady || trackedPools.length === 0 || activeTab !== "market" || marketFeed !== "new") return;
+    let cancelled = false;
+    const recordTrackedPools = async () => {
+      await Promise.allSettled(trackedPools.map((pool) => capturePoolSnapshot(pool.address)));
+      const selectedAddress = selectedPool?.attributes.address;
+      if (!cancelled && selectedAddress && trackedPools.some((pool) => pool.address === selectedAddress)) {
+        await loadPoolHistory(selectedAddress);
+      }
+    };
+    void recordTrackedPools();
+    const timer = window.setInterval(() => { void recordTrackedPools(); }, 15 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [trackedPoolsReady, trackedPools, activeTab, marketFeed, capturePoolSnapshot, loadPoolHistory, selectedPool?.attributes.address]);
 
   // Search token names, symbols, mint addresses and pool addresses against CoinGecko.
   // Debouncing prevents one API request per keystroke.
@@ -606,6 +696,38 @@ export default function Home() {
     setPoolDetail(null);
     setPoolDetailError("");
     setPoolDetailLoading(false);
+    setPoolTrackingMessage("");
+  };
+
+  const togglePoolLifecycleTracking = async () => {
+    const address = selectedPool?.attributes.address;
+    if (!address) {
+      setPoolTrackingMessage("Pool address is not available, so it cannot be tracked.");
+      return;
+    }
+    if (selectedPoolTracked) {
+      setTrackedPools((current) => current.filter((pool) => pool.address !== address));
+      setPoolTrackingMessage("Tracking stopped. Previously recorded snapshots remain stored.");
+      return;
+    }
+    if (trackedPools.length >= 10) {
+      setPoolTrackingMessage("You can track up to 10 pools. Remove one from the tracker list first.");
+      return;
+    }
+    setPoolTrackingBusy(true);
+    setPoolTrackingMessage("");
+    try {
+      await capturePoolSnapshot(address);
+      setTrackedPools((current) => current.some((pool) => pool.address === address) ? current : [
+        ...current,
+        { address, name: selectedPool?.attributes.name ?? "Solana pool", tracked_at: new Date().toISOString() },
+      ].slice(0, 10));
+      setPoolTrackingMessage("Tracking started. The first real market snapshot has been saved.");
+    } catch (err) {
+      setPoolTrackingMessage(err instanceof Error ? err.message : "Could not start pool tracking.");
+    } finally {
+      setPoolTrackingBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -1688,7 +1810,12 @@ export default function Home() {
                   <p>{poolDetail?.data?.dex_name ?? selectedPool.dex_name ?? "DEX pool"} · {selectedPool.attributes.address?.slice(0, 8)}…{selectedPool.attributes.address?.slice(-6)}</p>
                 </div>
               </div>
-              <button className="modal-close" onClick={closePoolDetails} aria-label="Close pool details">×</button>
+              <div className="pool-modal-actions">
+                <button type="button" className={"lifecycle-track-button" + (selectedPoolTracked ? " active" : "")} onClick={() => void togglePoolLifecycleTracking()} disabled={poolTrackingBusy || !selectedPool.attributes.address}>
+                  {poolTrackingBusy ? "Saving snapshot…" : selectedPoolTracked ? "✓ Tracking pool" : "＋ Track lifecycle"}
+                </button>
+                <button className="modal-close" onClick={closePoolDetails} aria-label="Close pool details">×</button>
+              </div>
             </div>
 
             {poolDetailLoading && !poolDetail && <div className="empty">Loading live pool details and OHLCV chart…</div>}
@@ -1721,6 +1848,13 @@ export default function Home() {
                   )}
                   <div className="chart-source">Chart data: CoinGecko Onchain OHLCV · USD · {poolDetail.chart?.length ?? 0} data points</div>
                 </div>
+
+                {selectedPoolTracked ? (
+                  <PoolLifecycleChart snapshots={poolHistory} loading={poolHistoryLoading} error={poolHistoryError} />
+                ) : (
+                  <div className="lifecycle-not-tracked"><strong>Track this pool over time</strong><span>Save real liquidity, reported 24H volume and token-price observations every 15 minutes while the New Pools workspace remains open.</span></div>
+                )}
+                {poolTrackingMessage && <div className="lifecycle-message" role="status">{poolTrackingMessage}</div>}
 
                 <div className="pool-detail-lower">
                   <div className="pool-detail-info">
