@@ -1263,6 +1263,27 @@ export default function Home() {
             <div><strong>{filteredNewPools.length}</strong><span>Match the current liquidity and volume filters on this page.</span></div>
           </div>
 
+          <div className="lifecycle-watchlist">
+            <div className="lifecycle-watchlist-heading">
+              <div><div className="eyebrow">POOL LIFECYCLE TRACKER</div><strong>Tracking {trackedPools.length} / 10 pools</strong></div>
+              <span>Real snapshots · every 15 minutes</span>
+            </div>
+            {trackedPools.length > 0 ? (
+              <div className="lifecycle-watchlist-items">
+                {trackedPools.map((pool) => (
+                  <div className="lifecycle-watchlist-item" key={pool.address}>
+                    <span>{pool.name}</span>
+                    <small>{pool.address.slice(0, 7)}…{pool.address.slice(-5)}</small>
+                    <button type="button" onClick={() => setTrackedPools((current) => current.filter((item) => item.address !== pool.address))} aria-label={"Stop tracking " + pool.name}>×</button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p>Open any pool and choose “Track lifecycle” to start collecting real market snapshots.</p>
+            )}
+            <small className="lifecycle-watchlist-note">Automatic collection runs while this Market → New Pools workspace is open in your browser. Historical data starts from the first saved observation.</small>
+          </div>
+
           <div className="filter-panel">
             <div className="filter-title-row">
               <div><div className="eyebrow">QUALITY CONTEXT</div><h3>Narrow the discovery feed</h3></div>
