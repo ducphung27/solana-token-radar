@@ -1677,7 +1677,7 @@ export default function Home() {
         </>
       )}
 
-      <footer><span>Solana Token Radar</span><span>Market data by CoinGecko · For research and information only, not financial advice.</span></footer>
+      <footer><span>Solana Token Radar</span><span><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Data provided by CoinGecko</a> · For research and information only, not financial advice.</span></footer>
       {selectedHolding && (
         <div className="pool-modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) closeHoldingDetails();
