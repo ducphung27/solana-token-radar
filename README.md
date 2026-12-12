@@ -15,6 +15,7 @@ The goal is to connect a user's public Solana wallet holdings with the market co
 
 - CoinGecko Onchain Solana trending-pool discovery, search and pool detail views.
 - New Pools discovery for pools created in the last 48 hours, with server-side pagination, pool age, liquidity / 24h volume filters and market-data risk heuristics.
+- Pool Lifecycle Tracker for up to 10 user-selected pools, with private 15-minute market snapshots and historical liquidity / reported volume / base-token price charts.
 - Market insights for highest loaded-pool volume, volume-to-liquidity comparison, largest reported 24h move, and a low-liquidity / higher-volume watch condition.
 - Liquidity, volume and price-movement filters.
 - OHLCV charts for pool and token detail views where data is available.
@@ -84,6 +85,20 @@ The New Pools view uses CoinGecko's network-specific endpoint:
 CoinGecko documents this feed as returning newly created pools from the past 48 hours, with up to 20 pools per page. The app requests base-token, quote-token and DEX metadata, then shows pool age, reported USD price, 24h price change, 24h volume, liquidity and the existing informational market-risk heuristic. Users can narrow the current API page by minimum liquidity and minimum 24h volume. These client-side thresholds apply only to the currently loaded page; they do not scan all new pools or all Solana markets. The API page controls request subsequent pages directly from CoinGecko.
 
 Newness is a discovery attribute, not a quality or safety signal. The displayed risk labels are market-data heuristics and are not smart-contract audits or honeypot checks.
+
+## Pool Lifecycle Tracker
+
+The Pool Lifecycle Tracker lets a visitor track up to 10 Solana pools from the pool detail view. When tracking starts, the app records an initial observation from the CoinGecko Onchain pool-detail endpoint. While the Market → New Pools workspace remains open in the browser, tracked pools are checked every 15 minutes.
+
+Snapshots are written to a private Vercel Blob store through the server-side `/api/pool-history` route. The browser never receives the Blob read-write token or the CoinGecko API key. The API stores at most one snapshot per pool in each 15-minute time bucket and avoids repeat CoinGecko calls when that bucket has already been recorded.
+
+Each snapshot stores the observation timestamp, reported USD liquidity, reported rolling 24h volume, base-token USD price, reported 24h price change, pool creation time and DEX name when available. The detail view charts historical liquidity, reported 24h volume or base-token price. The history API returns up to the latest 192 observations.
+
+History begins only after a pool is tracked. The app does not fabricate or reconstruct earlier liquidity history. Collection is browser-session driven, not a background service: it pauses when the visitor closes the tab or leaves the New Pools workspace. The watchlist of tracked pool addresses is local to that browser. Stored snapshots remain in the private Blob store.
+
+The reported 24h volume is a rolling API metric, not interval trading flow. Historical market metrics are descriptive observations, not price forecasts, investment recommendations, contract audits or safety guarantees.
+
+For local development, configure both `COINGECKO_API_KEY` and `BLOB_READ_WRITE_TOKEN`. Create a private Vercel Blob store and use its read-write token. If Blob storage is not configured, the tracker API returns a storage-configuration error instead of silently using ephemeral memory.
 
 ## Market insights methodology
 
