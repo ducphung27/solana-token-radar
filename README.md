@@ -143,3 +143,16 @@ For wallet holdings, signals use reported token liquidity and 24h price movement
 - Include 2–4 screenshots or GIFs of the working app in the final submission materials.
 - Record a public demo video of no more than 3 minutes.
 - Never include a real API key in the repository, screenshots, or video.
+
+### Working app screenshots
+
+**Trending Solana Pools overview**
+
+![Solana Token Radar Trending Pools overview](docs/screenshots/01-trending-pools-overview.webp)
+
+**Trending Solana Pools with market metrics**
+
+![Solana Token Radar pool market metrics](docs/screenshots/02-trending-pools-metrics.webp)
+
+Additional screenshots of the New Pools discovery view and Pool Lifecycle Tracker chart should be added after capturing those states from the live application. The lifecycle chart screenshot should show at least two real observations.
+
